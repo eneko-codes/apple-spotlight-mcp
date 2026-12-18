@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>CFBundleName</key>
+	<string>apple-spotlight-mcp</string>
+	<key>CFBundleIdentifier</key>
+	<string>codes.eneko.apple-spotlight-mcp</string>
+	<key>CFBundleShortVersionString</key>
+	<string>1.0.0</string>
+	<key>CFBundleVersion</key>
+	<string>1</string>
+	<key>NSDesktopFolderUsageDescription</key>
+	<string>Lets Claude search files on your Desktop through this local MCP server.</string>
+	<key>NSDocumentsFolderUsageDescription</key>
+	<string>Lets Claude search files in your Documents folder through this local MCP server.</string>
+	<key>NSDownloadsFolderUsageDescription</key>
+	<string>Lets Claude search files in your Downloads folder through this local MCP server.</string>
+</dict>
+</plist>

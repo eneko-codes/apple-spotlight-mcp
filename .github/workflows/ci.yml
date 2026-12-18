@@ -1,0 +1,73 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: xcode-27
+
+    steps:
+      - name: Select Xcode 27.2
+        run: sudo xcode-select -s /Applications/Xcode_27.2.app
+
+      - uses: actions/checkout@v7
+
+      - name: Show toolchain
+        run: swift --version
+
+      - name: Build
+        run: swift build --build-tests
+
+      - name: Test
+        run: swift test
+
+  package:
+    runs-on: xcode-27
+
+    steps:
+      - name: Select Xcode 27.2
+        run: sudo xcode-select -s /Applications/Xcode_27.2.app
+
+      - uses: actions/checkout@v7
+
+      - name: Build, sign and pack
+        run: ./scripts/pack.sh
+
+      - name: Bundle holds what the manifest describes
+        run: |
+          unzip -l dist/apple-spotlight-mcp.mcpb
+          for entry in manifest.json icon.png server/apple-spotlight-mcp; do
+            unzip -l dist/apple-spotlight-mcp.mcpb | grep -q "$entry" \
+              || { echo "::error::$entry missing from the bundle"; exit 1; }
+          done
+
+      - name: Binary is arm64
+        run: |
+          archs=$(lipo -archs extension/server/apple-spotlight-mcp)
+          echo "architectures: $archs"
+          [ "$archs" = "arm64" ] \
+            || { echo "::error::expected arm64 only, got: $archs"; exit 1; }
+
+      - name: Version agrees across manifest, Info.plist and Server.swift
+        run: |
+          manifest=$(plutil -extract version raw -o - extension/manifest.json)
+          plist=$(/usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" Resources/Info.plist)
+          source=$(grep -o 'version = "[^"]*"' Sources/SpotlightMCPCore/Server.swift | head -1 | cut -d'"' -f2)
+          echo "manifest=$manifest plist=$plist source=$source"
+          [ "$manifest" = "$plist" ] && [ "$plist" = "$source" ] \
+            || { echo "::error::version mismatch — these three must agree"; exit 1; }
+
+      - name: Upload bundle for inspection
+        uses: actions/upload-artifact@v4
+        with:
+          name: apple-spotlight-mcp-mcpb-adhoc-signed
+          path: dist/apple-spotlight-mcp.mcpb
+          retention-days: 14
