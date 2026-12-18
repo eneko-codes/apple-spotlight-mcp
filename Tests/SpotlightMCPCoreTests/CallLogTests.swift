@@ -93,8 +93,8 @@ struct CallLogTests {
     @Test(
         "a name that is an address of a person does not reach the log",
         arguments: [
-            ("+34 600 000 000", "a phone number"), ("(943) 00-00-00", "a phone number"),
-            ("Ane <ane@example.com>", "Ane <an email address>"), ("ane@example.com, jon@example.com", "an email address, an email address"),
+            ("+1 555 010 0000", "a phone number"), ("(555) 010-0000", "a phone number"),
+            ("Alex <alex@example.com>", "Alex <an email address>"), ("alex@example.com, sam@example.com", "an email address, an email address"),
             ("20260807 181500.m4a", "20260807 181500.m4a"), ("Invoice 2026-0007", "Invoice 2026-0007"), ("12345", "12345"),
         ])
     func addresses(given: String, logged: String) {
