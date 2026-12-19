@@ -244,11 +244,16 @@ struct ToolStandardTests {
     @Test("tools/call passes every result through the guard")
     func protocolLayerGuards() async throws {
         let handler = MCPHandler(
-            name: "stub", version: "0.0.1", instructions: "Stub.", catalog: [], tools: Flood(),
-            log: { _ in })
+            name: "stub", version: "0.0.1", instructions: "Stub.",
+            catalog: [
+                Tool(
+                    name: "flood", inputSchema: ["type": "object"], annotations: .init(readOnlyHint: true),
+                    effect: .read, on: "row")
+            ], tools: Flood(), log: { _ in })
         let line = try #require(
             await handler.respond(
-                to: #"{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"flood"}}"#))
+                to:
+                    #"{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"_meta":{"io.modelcontextprotocol/protocolVersion":"2026-07-28","io.modelcontextprotocol/clientCapabilities":{}},"name":"flood"}}"#))
         let message = try JSONDecoder().decode(Value.self, from: Data(line.utf8))
         let content = try #require(message.objectValue?["result"]?.objectValue?["content"]?.arrayValue)
         let texts = content.compactMap { $0.objectValue?["text"]?.stringValue }

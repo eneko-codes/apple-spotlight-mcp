@@ -27,7 +27,8 @@ struct CallLogTests {
             name: "notebook-mcp", version: "1.0.0", instructions: "", catalog: [Self.tool(effect)],
             tools: Answering(output: output), log: { line in lines.withLock { $0.append(line) } })
         _ = await handler.respond(
-            to: #"{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"\#(tool)","arguments":\#(arguments)}}"#)
+            to:
+                #"{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"_meta":{"io.modelcontextprotocol/protocolVersion":"2026-07-28","io.modelcontextprotocol/clientCapabilities":{}},"name":"\#(tool)","arguments":\#(arguments)}}"#)
         return try lines.withLock { $0 }.map { line in
             #expect(!line.contains("\n"))
             return try #require(try JSONDecoder().decode(Value.self, from: Data(line.utf8)).objectValue)
@@ -82,12 +83,10 @@ struct CallLogTests {
         #expect(lines.last?["count"] == 0)
     }
 
-    @Test("a tool that does not exist is logged without the name the client chose")
+    @Test("a call of a tool that does not exist is refused before the log, so its name never reaches it")
     func unknownTool() async throws {
-        let lines = try await logged(
-            .read, tool: "someone's words", output: ToolOutput(failure: "ToolError.unknownTool", text: ""))
-        #expect(lines.last?["tool"] == "unknown")
-        #expect(!"\(lines)".contains("someone"))
+        let lines = try await logged(.read, tool: "someone's words", output: ToolOutput(text: "", objects: []))
+        #expect(lines.isEmpty)
     }
 
     @Test(

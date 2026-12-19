@@ -6,9 +6,8 @@ MANIFEST="$2"
 
 ANSWERS="$(
   {
-    echo '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-11-25","capabilities":{},"clientInfo":{"name":"check-tools","version":"1"}}}'
-    echo '{"jsonrpc":"2.0","method":"notifications/initialized"}'
-    echo '{"jsonrpc":"2.0","id":2,"method":"tools/list"}'
+    echo '{"jsonrpc":"2.0","id":1,"method":"server/discover","params":{"_meta":{"io.modelcontextprotocol/protocolVersion":"2026-07-28","io.modelcontextprotocol/clientCapabilities":{},"io.modelcontextprotocol/clientInfo":{"name":"check-tools","version":"1"}}}}'
+    echo '{"jsonrpc":"2.0","id":2,"method":"tools/list","params":{"_meta":{"io.modelcontextprotocol/protocolVersion":"2026-07-28","io.modelcontextprotocol/clientCapabilities":{},"io.modelcontextprotocol/clientInfo":{"name":"check-tools","version":"1"}}}}'
     sleep 3
   } | "$BINARY" 2>/dev/null || true
 )"
@@ -31,8 +30,11 @@ answers = {}
 for line in os.environ["ANSWERS"].splitlines():
     message = json.loads(line)
     answers[message.get("id")] = message.get("result", {})
-if 2 not in answers:
-    sys.exit("!! the server does not answer tools/list")
+for identifier, method in ((1, "server/discover"), (2, "tools/list")):
+    if identifier not in answers:
+        sys.exit(f"!! the server does not answer {method}")
+    if answers[identifier].get("resultType") != "complete":
+        sys.exit(f"!! the server answers {method} without resultType complete, so it does not speak MCP 2026-07-28")
 
 tools = answers[2]["tools"]
 names = {tool["name"] for tool in tools}
