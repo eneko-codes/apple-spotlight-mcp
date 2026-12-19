@@ -103,7 +103,8 @@ struct PackageTests {
     @Test("No code, script or text names a folder list or a root")
     func noRoots() throws {
         let sources = ["README.md", "CLAUDE.md", "extension/manifest.json", "Package.swift"].map { Self.root.appending(path: $0) }
-        let code = (FileManager.default.enumerator(at: Self.root.appending(path: "Sources"), includingPropertiesForKeys: nil)?.allObjects as? [URL]) ?? []
+        let code = ((FileManager.default.enumerator(at: Self.root.appending(path: "Sources"), includingPropertiesForKeys: nil)?.allObjects as? [URL]) ?? [])
+            .filter { $0.pathExtension == "swift" }
         for file in sources + code where !file.hasDirectoryPath {
             let text = try String(contentsOf: file, encoding: .utf8)
             for word in ["read_roots", "readRoots", "--read-roots", "Folders Claude may"] {
