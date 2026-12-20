@@ -2,7 +2,7 @@ import Foundation
 
 public enum SpotlightMCPServer {
     public static let name = "apple-spotlight-mcp"
-    public static let version = "2.0.0"
+    public static let version = "2.0.1"
 
     public static func run(store: any SpotlightStore = SystemSpotlightStore()) async {
         Diagnostics.started(version: version)
