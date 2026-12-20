@@ -9,19 +9,19 @@ public struct CallRecord: Sendable {
     private let server: String
     private let version: String
     private let toolName: String
-    private let effect: ToolEffect?
-    private let objectKind: String?
+    private let effect: ToolEffect
+    private let objectKind: String
     private let expectedNames: [String]
     private let call = UUID().uuidString.prefix(8).lowercased()
     private let started = ContinuousClock.now
 
-    public init(server: String, version: String, tool: Tool?, call: ToolCall) {
+    public init(server: String, version: String, tool: Tool, call: ToolCall) {
         self.server = server
         self.version = version
-        self.toolName = tool?.name ?? "unknown"
-        self.effect = tool?.effect
-        self.objectKind = tool?.objectKind
-        let declared = tool?.inputSchema.objectValue?["properties"]?.objectValue ?? [:]
+        self.toolName = tool.name
+        self.effect = tool.effect
+        self.objectKind = tool.objectKind
+        let declared = tool.inputSchema.objectValue?["properties"]?.objectValue ?? [:]
         let single = declared["expected_name"].flatMap { _ in call.arguments?["expected_name"]?.stringValue }.map { [$0] }
         let several = declared["expected_names"].flatMap { _ in call.arguments?["expected_names"]?.arrayValue }?
             .compactMap(\.stringValue)
@@ -29,7 +29,7 @@ public struct CallRecord: Sendable {
     }
 
     public func beginning(at date: Date = Date()) -> String? {
-        guard effect?.isWrittenBeforeActing == true else { return nil }
+        guard effect.isWrittenBeforeActing else { return nil }
         return line(at: date, phase: "begin", objects: expectedNames.map { TouchedObject(name: $0) }, count: expectedNames.count)
     }
 
@@ -57,8 +57,8 @@ public struct CallRecord: Sendable {
         let fields: [(String, Value?)] =
             [
                 ("time", .string(Self.timestamp(date))), ("tool", .string(toolName)),
-                ("effect", effect.map { .string($0.rawValue) }), ("phase", .string(phase)),
-                ("object", objectKind.map { .string($0) }), ("count", .int(count)), ("objects", .array(Array(shown))),
+                ("effect", .string(effect.rawValue)), ("phase", .string(phase)),
+                ("object", .string(objectKind)), ("count", .int(count)), ("objects", .array(Array(shown))),
             ] + outcome + [
                 ("call", .string(String(call))), ("server", .string(server)), ("version", .string(version)),
             ]

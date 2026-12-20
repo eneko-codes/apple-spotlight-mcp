@@ -19,7 +19,7 @@ Every tool only reads. Row results are paged with `limit` and `offset`, and the 
 
 A malformed predicate is refused before anything runs: `NSPredicate(fromMetadataQueryString:)` is declared nullable but raises an Objective-C exception on a syntax error, so every query string is first checked with `MDQueryCreate`, which returns `NULL` for it.
 
-Every query result says which folders were searched, and which were left out and why. An empty result says what its emptiness does not prove: Spotlight answers from its index, and it gives no result and no error for a folder macOS refuses the server.
+Every query result says which folders were searched, and which were left out and why. An empty result says what its emptiness does not prove: Spotlight answers from its index, so a scanned PDF (no text layer) or an iCloud file that is not downloaded has no text to match with `kMDItemTextContent`, and it gives no result and no error for a folder macOS refuses the server.
 
 ## What it can reach
 

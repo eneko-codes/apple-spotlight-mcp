@@ -24,13 +24,13 @@ struct MCPProtocolTests {
     }
 
     private let handler = MCPHandler(
-        name: "stub", version: "0.0.1", instructions: "Stub instructions.",
-        catalog: [
+        name: "stub", version: "0.0.1",
+        catalog: ["echo", "fails", "picture", "stuck"].map { name in
             Tool(
-                name: "echo", description: "Echoes.",
+                name: name, description: "Echoes.",
                 inputSchema: ["type": "object", "additionalProperties": false],
                 annotations: .init(readOnlyHint: true), effect: .read, on: "echo")
-        ],
+        },
         tools: EchoTools(), log: { _ in })
 
     private func decode(_ line: String?) throws -> [String: Value] {
@@ -43,72 +43,124 @@ struct MCPProtocolTests {
         try #require(try decode(line)["result"]?.objectValue)
     }
 
-    @Test("initialize negotiates the version and describes the server")
-    func initialize() async throws {
-        let known = try result(
-            await handler.respond(
-                to: #"{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18"}}"#))
-        #expect(known["protocolVersion"] == "2025-06-18")
-        #expect(known["serverInfo"] == ["name": "stub", "version": "0.0.1"])
-        #expect(known["instructions"] == "Stub instructions.")
-        #expect(known["capabilities"] == ["tools": ["listChanged": false]])
+    private static let metadata =
+        #""io.modelcontextprotocol/protocolVersion":"2026-07-28","io.modelcontextprotocol/clientCapabilities":{},"io.modelcontextprotocol/clientInfo":{"name":"tests","version":"1"}"#
 
-        let unknown = try result(
-            await handler.respond(
-                to: #"{"jsonrpc":"2.0","id":2,"method":"initialize","params":{"protocolVersion":"1999-01-01"}}"#))
-        #expect(unknown["protocolVersion"]?.stringValue == MCPHandler.supportedVersions[0])
+    private func request(_ id: String, _ method: String, _ parameters: String = "", meta: String = "") -> String {
+        let extra = meta.isEmpty ? "" : "," + meta
+        let rest = parameters.isEmpty ? "" : "," + parameters
+        return #"{"jsonrpc":"2.0","id":\#(id),"method":"\#(method)","params":{"_meta":{\#(Self.metadata)\#(extra)}\#(rest)}}"#
+    }
+
+    private func errorCode(_ line: String?) throws -> Value? {
+        try decode(line)["error"]?.objectValue?["code"]
+    }
+
+    @Test("server/discover names the version, the capabilities and the server")
+    func discover() async throws {
+        let discovered = try result(await handler.respond(to: request("1", "server/discover")))
+        #expect(discovered["resultType"] == "complete")
+        #expect(discovered["supportedVersions"] == ["2026-07-28"])
+        #expect(discovered["capabilities"] == ["tools": ["listChanged": false]])
+        #expect(discovered["instructions"] == nil)
+        #expect(discovered["ttlMs"] == .int(MCPHandler.catalogueLifetimeInMilliseconds))
+        #expect(discovered["cacheScope"] == "public")
+        #expect(discovered["_meta"] == ["io.modelcontextprotocol/serverInfo": ["name": "stub", "version": "0.0.1"]])
+    }
+
+    @Test("a request without the protocol fields in _meta is invalid, initialize included")
+    func missingMetadata() async throws {
+        for line in [
+            #"{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-11-25","capabilities":{},"clientInfo":{"name":"old","version":"1"}}}"#,
+            #"{"jsonrpc":"2.0","id":2,"method":"tools/list"}"#,
+            #"{"jsonrpc":"2.0","id":3,"method":"tools/list","params":{"_meta":{"io.modelcontextprotocol/protocolVersion":"2026-07-28"}}}"#,
+            #"{"jsonrpc":"2.0","id":4,"method":"tools/list","params":{"_meta":{"io.modelcontextprotocol/clientCapabilities":{}}}}"#,
+            #"{"jsonrpc":"2.0","id":5,"method":"server/discover","params":{"_meta":{"io.modelcontextprotocol/protocolVersion":"2026-07-28","io.modelcontextprotocol/clientCapabilities":[]}}}"#,
+        ] {
+            let reply = try decode(await handler.respond(to: line))
+            #expect(reply["error"]?.objectValue?["code"] == -32602)
+            #expect(reply["error"]?.objectValue?["message"]?.stringValue?.contains("2026-07-28") == true)
+        }
+        let nameless =
+            #"{"jsonrpc":"2.0","id":6,"method":"tools/list","params":{"_meta":{"io.modelcontextprotocol/protocolVersion":"2026-07-28","io.modelcontextprotocol/clientCapabilities":{},"io.modelcontextprotocol/clientInfo":{"name":"x"}}}}"#
+        #expect(try errorCode(await handler.respond(to: nameless)) == -32602)
+    }
+
+    @Test("an unsupported version is refused with the versions this server speaks")
+    func unsupportedVersion() async throws {
+        let line =
+            #"{"jsonrpc":"2.0","id":"v","method":"tools/list","params":{"_meta":{"io.modelcontextprotocol/protocolVersion":"2025-11-25","io.modelcontextprotocol/clientCapabilities":{}}}}"#
+        let reply = try decode(await handler.respond(to: line))
+        #expect(reply["id"] == "v")
+        #expect(
+            reply["error"] == [
+                "code": -32022, "message": "Unsupported protocol version",
+                "data": ["supported": ["2026-07-28"], "requested": "2025-11-25"],
+            ])
     }
 
     @Test("notifications and client responses get no answer")
     func silence() async {
-        #expect(await handler.respond(to: #"{"jsonrpc":"2.0","method":"notifications/initialized"}"#) == nil)
+        #expect(await handler.respond(to: #"{"jsonrpc":"2.0","method":"notifications/cancelled","params":{"requestId":1}}"#) == nil)
         #expect(await handler.respond(to: #"{"jsonrpc":"2.0","method":"no/such/notification"}"#) == nil)
-        #expect(await handler.respond(to: #"{"jsonrpc":"2.0","id":3,"result":{}}"#) == nil)
+        #expect(await handler.respond(to: #"{"jsonrpc":"2.0","id":3,"result":{"resultType":"complete"}}"#) == nil)
     }
 
     @Test("malformed input and unknown methods get JSON-RPC errors")
     func errors() async throws {
-        #expect(try decode(await handler.respond(to: "not json"))["error"]?.objectValue?["code"] == -32700)
-        #expect(try decode(await handler.respond(to: "[1]"))["error"]?.objectValue?["code"] == -32600)
-        let unknown = try decode(await handler.respond(to: #"{"jsonrpc":"2.0","id":"a","method":"nope"}"#))
+        let unparsable = try decode(await handler.respond(to: "not json"))
+        #expect(unparsable["error"]?.objectValue?["code"] == -32700)
+        #expect(unparsable["id"] == nil)
+        #expect(try errorCode(await handler.respond(to: "[1]")) == -32600)
+        let nullIdentifier = try decode(await handler.respond(to: #"{"jsonrpc":"2.0","id":null,"method":"tools/list"}"#))
+        #expect(nullIdentifier["error"]?.objectValue?["code"] == -32600)
+        #expect(nullIdentifier["id"] == nil)
+        let unknown = try decode(await handler.respond(to: request(#""a""#, "nope")))
         #expect(unknown["error"]?.objectValue?["code"] == -32601)
         #expect(unknown["id"] == "a")
-        let nameless = try decode(
-            await handler.respond(to: #"{"jsonrpc":"2.0","id":4,"method":"tools/call","params":{}}"#))
+        #expect(try errorCode(await handler.respond(to: request("5", "ping"))) == -32601)
+        #expect(try errorCode(await handler.respond(to: request("6", "tools/list", #""cursor":"x""#))) == -32602)
+    }
+
+    @Test("a malformed tools/call is a protocol error, not a tool result")
+    func malformedCall() async throws {
+        let nameless = try decode(await handler.respond(to: request("4", "tools/call")))
         #expect(nameless["error"]?.objectValue?["code"] == -32602)
+        let arguments = try decode(await handler.respond(to: request("5", "tools/call", #""name":"echo","arguments":[1]"#)))
+        #expect(arguments["error"]?.objectValue?["code"] == -32602)
+        let unknown = try decode(await handler.respond(to: request("6", "tools/call", #""name":"invalid_tool_name""#)))
+        #expect(unknown["error"] == ["code": -32602, "message": "Unknown tool: invalid_tool_name"])
     }
 
-    @Test("ping answers with an empty object")
-    func ping() async throws {
-        #expect(try result(await handler.respond(to: #"{"jsonrpc":"2.0","id":5,"method":"ping"}"#)).isEmpty)
-    }
-
-    @Test("tools/list sends the catalogue it was given")
+    @Test("tools/list sends the catalogue it was given, with caching hints")
     func list() async throws {
-        let tools = try #require(
-            try result(await handler.respond(to: #"{"jsonrpc":"2.0","id":6,"method":"tools/list"}"#))["tools"])
+        let listed = try result(await handler.respond(to: request("6", "tools/list")))
+        #expect(listed["resultType"] == "complete")
+        #expect(listed["ttlMs"] == .int(MCPHandler.catalogueLifetimeInMilliseconds))
+        #expect(listed["cacheScope"] == "public")
+        #expect(listed["nextCursor"] == nil)
+        #expect(listed["_meta"] == ["io.modelcontextprotocol/serverInfo": ["name": "stub", "version": "0.0.1"]])
+        #expect(listed["tools"]?.arrayValue?.count == 4)
         #expect(
-            tools == [
+            listed["tools"]?.arrayValue?.first
+                ==
                 [
                     "name": "echo", "description": "Echoes.",
                     "inputSchema": ["type": "object", "additionalProperties": false],
                     "annotations": ["readOnlyHint": true],
                     "_meta": ["codes.eneko.mcp/effect": "read", "codes.eneko.mcp/object": "echo"],
-                ]
-            ])
+                ])
     }
 
-    @Test("tools/call returns the tool's blocks and error flag")
+    @Test("tools/call returns the tool's blocks and error flag as a complete result")
     func call() async throws {
-        let plain = try result(
-            await handler.respond(
-                to: #"{"jsonrpc":"2.0","id":7,"method":"tools/call","params":{"name":"fails","arguments":{"a":1}}}"#))
+        let plain = try result(await handler.respond(to: request("7", "tools/call", #""name":"fails","arguments":{"a":1}"#)))
+        #expect(plain["resultType"] == "complete")
         #expect(plain["content"] == [["type": "text", "text": "fails token=none"]])
         #expect(plain["isError"] == true)
+        #expect(plain["_meta"] == ["io.modelcontextprotocol/serverInfo": ["name": "stub", "version": "0.0.1"]])
 
-        let picture = try result(
-            await handler.respond(
-                to: #"{"jsonrpc":"2.0","id":8,"method":"tools/call","params":{"name":"picture"}}"#))
+        let picture = try result(await handler.respond(to: request("8", "tools/call", #""name":"picture""#)))
         #expect(
             picture["content"] == [
                 ["type": "text", "text": "a picture"],
@@ -119,15 +171,14 @@ struct MCPProtocolTests {
 
     @Test("a progress token reaches the tool only when it is a string or an integer")
     func progressToken() async throws {
-        func text(_ meta: String) async throws -> String? {
+        func text(_ token: String) async throws -> String? {
             let reply = try result(
-                await handler.respond(
-                    to: #"{"jsonrpc":"2.0","id":9,"method":"tools/call","params":{"name":"echo","_meta":\#(meta)}}"#))
+                await handler.respond(to: request("9", "tools/call", #""name":"echo""#, meta: #""progressToken":\#(token)"#)))
             return reply["content"]?.arrayValue?.first?.objectValue?["text"]?.stringValue
         }
-        #expect(try await text(#"{"progressToken":"abc"}"#) == #"echo token=string("abc")"#)
-        #expect(try await text(#"{"progressToken":42}"#) == "echo token=int(42)")
-        #expect(try await text(#"{"progressToken":{"x":1}}"#) == "echo token=none")
+        #expect(try await text(#""abc""#) == #"echo token=string("abc")"#)
+        #expect(try await text("42") == "echo token=int(42)")
+        #expect(try await text(#"{"x":1}"#) == "echo token=none")
     }
 
     @Test("a progress notification carries the token and only the fields given")
@@ -171,9 +222,9 @@ struct MCPProtocolTests {
     func endOfInputAnswersQuickCalls() async {
         let outcome = await served(
             [
-                #"{"jsonrpc":"2.0","id":1,"method":"ping"}"#,
-                #"{"jsonrpc":"2.0","method":"notifications/initialized"}"#,
-                #"{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"echo"}}"#,
+                request("1", "server/discover"),
+                #"{"jsonrpc":"2.0","method":"notifications/cancelled","params":{"requestId":9}}"#,
+                request("2", "tools/call", #""name":"echo""#),
             ], grace: .seconds(5))
         #expect(outcome.written.count == 2)
         #expect(outcome.elapsed < .seconds(5))
@@ -183,8 +234,8 @@ struct MCPProtocolTests {
     func endOfInputAbandonsStuckCalls() async {
         let outcome = await served(
             [
-                #"{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"stuck"}}"#,
-                #"{"jsonrpc":"2.0","id":2,"method":"ping"}"#,
+                request("1", "tools/call", #""name":"stuck""#),
+                request("2", "server/discover"),
             ], grace: .milliseconds(200))
         #expect(outcome.written.count == 1)
         #expect(outcome.elapsed < .seconds(5))

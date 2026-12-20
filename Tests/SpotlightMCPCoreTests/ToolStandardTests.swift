@@ -163,7 +163,7 @@ struct ToolStandardTests {
         #expect(labelled.notice == "Body: characters 1–3 of 8. Pass character_offset=3 for the rest.")
     }
 
-    @Test("Instructions and descriptions over the limit are named")
+    @Test("Descriptions over the limit are named")
     func overlongTexts() {
         let long = String(repeating: "x", count: ToolStandard.longestDescription + 1)
         let fits = String(repeating: "x", count: ToolStandard.longestDescription)
@@ -173,8 +173,7 @@ struct ToolStandardTests {
             Tool(name: "long", description: long, inputSchema: schema, annotations: .init(), effect: .read, on: "thing"),
             Tool(name: "none", inputSchema: schema, annotations: .init(), effect: .read, on: "thing"),
         ]
-        #expect(ToolStandard.overlongTexts(instructions: fits, catalog: catalog) == ["long"])
-        #expect(ToolStandard.overlongTexts(instructions: long, catalog: []) == ["instructions"])
+        #expect(ToolStandard.overlongDescriptions(catalog) == ["long"])
     }
 
     @Test("A result at the limit passes untouched and one unit more is cut, with the notice first")
@@ -244,11 +243,16 @@ struct ToolStandardTests {
     @Test("tools/call passes every result through the guard")
     func protocolLayerGuards() async throws {
         let handler = MCPHandler(
-            name: "stub", version: "0.0.1", instructions: "Stub.", catalog: [], tools: Flood(),
-            log: { _ in })
+            name: "stub", version: "0.0.1",
+            catalog: [
+                Tool(
+                    name: "flood", inputSchema: ["type": "object"], annotations: .init(readOnlyHint: true),
+                    effect: .read, on: "row")
+            ], tools: Flood(), log: { _ in })
         let line = try #require(
             await handler.respond(
-                to: #"{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"flood"}}"#))
+                to:
+                    #"{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"_meta":{"io.modelcontextprotocol/protocolVersion":"2026-07-28","io.modelcontextprotocol/clientCapabilities":{}},"name":"flood"}}"#))
         let message = try JSONDecoder().decode(Value.self, from: Data(line.utf8))
         let content = try #require(message.objectValue?["result"]?.objectValue?["content"]?.arrayValue)
         let texts = content.compactMap { $0.objectValue?["text"]?.stringValue }

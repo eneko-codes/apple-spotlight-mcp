@@ -34,27 +34,27 @@
   "tools": [
     {
       "name": "spotlight_status",
-      "description": "Reports the four folders this server can search and the program's path. Opens no folder."
+      "description": "Shows the folders this server can search and the path of its program file."
     },
     {
       "name": "spotlight_query",
-      "description": "Runs a Spotlight query string (predicate) over the four folders or searchScopes and returns the folders searched, resultCount and the attributes asked for, ordered by sortDescriptors, one page at a time (limit, offset, timeout_seconds)."
+      "description": "Finds files in Spotlight's index that match a metadata predicate, with chosen attributes of each."
     },
     {
       "name": "spotlight_query_value_lists",
-      "description": "Returns the distinct values of valueListAttributes among the matches of a predicate, with a count each; searchScopes, timeout_seconds, limit and offset."
+      "description": "Counts the distinct values of chosen attributes among the files that match a Spotlight predicate."
     },
     {
       "name": "spotlight_query_groups",
-      "description": "Returns the matches of a predicate grouped by groupingAttributes, with resultCount and subgroups; searchScopes, timeout_seconds, limit and offset."
+      "description": "Groups the files that match a Spotlight predicate by chosen attributes, outermost first."
     },
     {
       "name": "spotlight_get_item",
-      "description": "Reads the Spotlight metadata of one file at a path, for the attributes named or all of them, through a window (character_offset, max_characters)."
+      "description": "Reads Spotlight's metadata attributes of one file or folder."
     },
     {
       "name": "spotlight_list_attributes",
-      "description": "Lists the attributes in Spotlight's schema, or those for one contentType, with display names and descriptions; limit and offset."
+      "description": "Lists the metadata attributes in Spotlight's schema, or those of one content type."
     }
   ],
   "compatibility": {
