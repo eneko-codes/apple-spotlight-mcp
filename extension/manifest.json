@@ -2,7 +2,7 @@
   "manifest_version": "0.3",
   "name": "apple-spotlight-mcp",
   "display_name": "Spotlight",
-  "version": "1.0.0",
+  "version": "2.0.0",
   "description": "Search this Mac with Spotlight: metadata queries, value lists, groups and per-file metadata, read only",
   "long_description": "A local MCP server written in Swift for Spotlight (NSMetadataQuery, NSMetadataItem and the metadata schema).\n\nspotlight_query runs a Spotlight query string (predicate) and returns resultCount and the attribute values asked for, ordered by sortDescriptors. The query syntax is Apple's own: == != < > <= >=, InRange, the c and d modifiers, * and ? wildcards, && and ||, and $time.today(-7) or $time.iso(...). It finds text inside PDFs, documents and source files through kMDItemTextContent. spotlight_query_value_lists (valueListAttributes) and spotlight_query_groups (groupingAttributes) summarise the matches. spotlight_get_item reads the metadata of one file. spotlight_list_attributes lists the attributes Spotlight's schema has. spotlight_status reports the folders and the program's path.\n\nThe server reads ~/Desktop, ~/Documents, ~/Downloads and ~/Code, fixed by the macOS App Sandbox, and nothing else. Every result names the folders it searched, and says which it could not open and why. macOS asks for permission the first time a call reaches Desktop, Documents or Downloads.\n\nSpotlight answers from its index: a file it has not indexed is invisible however plainly it exists, and an empty result does not prove absence.\n\nA path this server returns is read with apple-filesystem-mcp, apple-pdf-mcp or apple-vision-mcp.\n\nThis server never writes anything except its call log in ~/Library/Logs/codes.eneko.mcp.\n\nNot affiliated with or endorsed by Apple Inc.",
   "author": {
