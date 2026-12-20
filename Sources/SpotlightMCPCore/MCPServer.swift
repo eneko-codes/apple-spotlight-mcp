@@ -8,6 +8,7 @@ public protocol ToolHandler: Sendable {
 public struct MCPHandler: Sendable {
     public static let protocolVersion = "2026-07-28"
     static let supportedVersions = [protocolVersion]
+    public static let legacyProtocolVersion = "2025-11-25"
     static let catalogueLifetimeInMilliseconds = 3_600_000
 
     private let name: String
@@ -15,6 +16,7 @@ public struct MCPHandler: Sendable {
     private let catalog: [Tool]
     private let tools: any ToolHandler
     private let log: @Sendable (String) -> Void
+    private let legacySession = LegacySession()
 
     public init(
         name: String, version: String, catalog: [Tool],
@@ -27,7 +29,7 @@ public struct MCPHandler: Sendable {
         self.log = log
     }
 
-    private struct Failure {
+    private struct Failure: Error {
         let code: Int
         let message: String
         var data: Value?
@@ -38,7 +40,12 @@ public struct MCPHandler: Sendable {
         static let missingMetadata = Failure(
             code: -32602,
             message:
-                "Invalid params: every request carries _meta with io.modelcontextprotocol/protocolVersion and io.modelcontextprotocol/clientCapabilities, and this server speaks MCP \(MCPHandler.protocolVersion) only"
+                "Invalid params: every request carries _meta with io.modelcontextprotocol/protocolVersion and io.modelcontextprotocol/clientCapabilities (MCP \(MCPHandler.protocolVersion)) or follows an initialize handshake (MCP \(MCPHandler.legacyProtocolVersion))"
+        )
+        static let invalidInitialize = Failure(
+            code: -32602,
+            message:
+                "Invalid params for initialize: protocolVersion must be a string, capabilities an object and clientInfo an object with a name and a version"
         )
         static let invalidClientInfo = Failure(
             code: -32602, message: "Invalid params: io.modelcontextprotocol/clientInfo needs a name and a version")
@@ -76,9 +83,69 @@ public struct MCPHandler: Sendable {
         case .string, .int: break
         default: return Self.encode(error: .invalidRequest, id: nil)
         }
-        guard let parameters = fields["params"]?.objectValue,
-            let metadata = parameters["_meta"]?.objectValue,
-            let requested = metadata["io.modelcontextprotocol/protocolVersion"]?.stringValue,
+        let parameters = fields["params"]?.objectValue ?? [:]
+        let metadata = parameters["_meta"]?.objectValue ?? [:]
+        if metadata["io.modelcontextprotocol/protocolVersion"] != nil
+            || metadata["io.modelcontextprotocol/clientCapabilities"] != nil
+        {
+            return await respondModern(method: method, id: id, parameters: parameters, metadata: metadata)
+        }
+        switch method {
+        case "initialize":
+            return initialize(parameters, id: id)
+        case "ping":
+            return Self.encodeLegacy(result: [:], id: id)
+        default:
+            guard legacySession.isOpen else { return Self.encode(error: .missingMetadata, id: id) }
+            return await respondLegacy(method: method, id: id, parameters: parameters, metadata: metadata)
+        }
+    }
+
+    static func opensLegacySession(_ line: String) -> Bool {
+        guard let message = try? JSONDecoder().decode(Value.self, from: Data(line.utf8)) else { return false }
+        return message.objectValue?["method"]?.stringValue == "initialize"
+    }
+
+    private func initialize(_ parameters: [String: Value], id: Value) -> String? {
+        guard parameters["protocolVersion"]?.stringValue != nil,
+            parameters["capabilities"]?.objectValue != nil,
+            let clientInfo = parameters["clientInfo"]?.objectValue,
+            clientInfo["name"]?.stringValue != nil, clientInfo["version"]?.stringValue != nil
+        else {
+            return Self.encode(error: .invalidInitialize, id: id)
+        }
+        legacySession.open()
+        return Self.encodeLegacy(
+            result: [
+                "protocolVersion": .string(Self.legacyProtocolVersion),
+                "capabilities": .object(["tools": .object(["listChanged": .bool(false)])]),
+                "serverInfo": .object(["name": .string(name), "version": .string(version)]),
+            ], id: id)
+    }
+
+    private func respondLegacy(
+        method: String, id: Value, parameters: [String: Value], metadata: [String: Value]
+    ) async -> String? {
+        switch method {
+        case "tools/list":
+            guard parameters["cursor"] == nil else { return Self.encode(error: .invalidCursor, id: id) }
+            return Self.encodeLegacy(result: ["tools": .array(catalog.map(\.json))], id: id)
+        case "tools/call":
+            switch await callTool(parameters, metadata: metadata) {
+            case .success(let output):
+                return Self.encodeLegacy(result: ["content": output.json, "isError": .bool(output.isError)], id: id)
+            case .failure(let failure):
+                return Self.encode(error: failure, id: id)
+            }
+        default:
+            return Self.encode(error: .methodNotFound, id: id)
+        }
+    }
+
+    private func respondModern(
+        method: String, id: Value, parameters: [String: Value], metadata: [String: Value]
+    ) async -> String? {
+        guard let requested = metadata["io.modelcontextprotocol/protocolVersion"]?.stringValue,
             metadata["io.modelcontextprotocol/clientCapabilities"]?.objectValue != nil
         else {
             return Self.encode(error: .missingMetadata, id: id)
@@ -112,26 +179,29 @@ public struct MCPHandler: Sendable {
                     "cacheScope": .string("public"),
                 ], id: id)
         case "tools/call":
-            guard let toolName = parameters["name"]?.stringValue else {
-                return Self.encode(error: .namelessCall, id: id)
+            switch await callTool(parameters, metadata: metadata) {
+            case .success(let output):
+                return encode(result: ["content": output.json, "isError": .bool(output.isError)], id: id)
+            case .failure(let failure):
+                return Self.encode(error: failure, id: id)
             }
-            let arguments = parameters["arguments"]
-            guard arguments == nil || arguments?.objectValue != nil else {
-                return Self.encode(error: .argumentsNotObject, id: id)
-            }
-            guard let tool = catalog.first(where: { $0.name == toolName }) else {
-                return Self.encode(error: .unknownTool(toolName), id: id)
-            }
-            let call = ToolCall(
-                name: toolName, arguments: arguments?.objectValue, progressToken: Self.progressToken(metadata))
-            let record = CallRecord(server: name, version: version, tool: tool, call: call)
-            if let beginning = record.beginning() { log(beginning) }
-            let output = await tools.handle(call).withinTheStandard()
-            log(record.ending(output))
-            return encode(result: ["content": output.json, "isError": .bool(output.isError)], id: id)
         default:
             return Self.encode(error: .methodNotFound, id: id)
         }
+    }
+
+    private func callTool(_ parameters: [String: Value], metadata: [String: Value]) async -> Result<ToolOutput, Failure> {
+        guard let toolName = parameters["name"]?.stringValue else { return .failure(.namelessCall) }
+        let arguments = parameters["arguments"]
+        guard arguments == nil || arguments?.objectValue != nil else { return .failure(.argumentsNotObject) }
+        guard let tool = catalog.first(where: { $0.name == toolName }) else { return .failure(.unknownTool(toolName)) }
+        let call = ToolCall(
+            name: toolName, arguments: arguments?.objectValue, progressToken: Self.progressToken(metadata))
+        let record = CallRecord(server: name, version: version, tool: tool, call: call)
+        if let beginning = record.beginning() { log(beginning) }
+        let output = await tools.handle(call).withinTheStandard()
+        log(record.ending(output))
+        return .success(output)
     }
 
     private static func progressToken(_ metadata: [String: Value]) -> Value? {
@@ -163,6 +233,10 @@ public struct MCPHandler: Sendable {
         return Self.line(["jsonrpc": .string("2.0"), "id": id, "result": .object(result)])
     }
 
+    private static func encodeLegacy(result: [String: Value], id: Value) -> String? {
+        line(["jsonrpc": .string("2.0"), "id": id, "result": .object(result)])
+    }
+
     private static func encode(error: Failure, id: Value?) -> String? {
         var body: [String: Value] = ["code": .int(error.code), "message": .string(error.message)]
         if let data = error.data { body["data"] = data }
@@ -186,6 +260,10 @@ public func serve<Lines: AsyncSequence>(
     do {
         for try await line in lines {
             guard !line.trimmingCharacters(in: .whitespaces).isEmpty else { continue }
+            if MCPHandler.opensLegacySession(line) {
+                if let reply = await handler.respond(to: line) { write(reply) }
+                continue
+            }
             calls.started()
             Task {
                 if let reply = await handler.respond(to: line) { write(reply) }
@@ -195,6 +273,16 @@ public func serve<Lines: AsyncSequence>(
     } catch {
     }
     await calls.drain(within: grace)
+}
+
+private final class LegacySession: Sendable {
+    private let initialized = Mutex(false)
+
+    var isOpen: Bool { initialized.withLock { $0 } }
+
+    func open() {
+        initialized.withLock { $0 = true }
+    }
 }
 
 private final class CallsInFlight: Sendable {

@@ -12,7 +12,16 @@ ANSWERS="$(
   } | "$BINARY" 2>/dev/null || true
 )"
 
-ANSWERS="$ANSWERS" python3 - "$MANIFEST" <<'PYTHON'
+LEGACY_ANSWERS="$(
+  {
+    echo '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-11-25","capabilities":{},"clientInfo":{"name":"check-tools","version":"1"}}}'
+    echo '{"jsonrpc":"2.0","method":"notifications/initialized"}'
+    echo '{"jsonrpc":"2.0","id":2,"method":"tools/list"}'
+    sleep 3
+  } | "$BINARY" 2>/dev/null || true
+)"
+
+ANSWERS="$ANSWERS" LEGACY_ANSWERS="$LEGACY_ANSWERS" python3 - "$MANIFEST" <<'PYTHON'
 import json
 import os
 import re
@@ -53,6 +62,15 @@ for identifier, method in ((1, "server/discover"), (2, "tools/list")):
         sys.exit(f"!! the server does not answer {method}")
     if answers[identifier].get("resultType") != "complete":
         sys.exit(f"!! the server answers {method} without resultType complete, so it does not speak MCP 2026-07-28")
+
+legacy = {}
+for line in os.environ["LEGACY_ANSWERS"].splitlines():
+    message = json.loads(line)
+    legacy[message.get("id")] = message.get("result", {})
+if legacy.get(1, {}).get("protocolVersion") != "2025-11-25":
+    sys.exit("!! the server does not answer initialize with protocolVersion 2025-11-25, so the Claude app cannot start it: keep the legacy handshake in MCPServer.swift")
+if [tool["name"] for tool in legacy.get(2, {}).get("tools", [])] != [tool["name"] for tool in answers[2]["tools"]]:
+    sys.exit("!! tools/list after initialize differs from the 2026-07-28 tools/list: serve both eras from the same catalogue")
 
 tools = answers[2]["tools"]
 names = {tool["name"] for tool in tools}
