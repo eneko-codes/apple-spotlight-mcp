@@ -163,7 +163,7 @@ struct ToolStandardTests {
         #expect(labelled.notice == "Body: characters 1–3 of 8. Pass character_offset=3 for the rest.")
     }
 
-    @Test("Instructions and descriptions over the limit are named")
+    @Test("Descriptions over the limit are named")
     func overlongTexts() {
         let long = String(repeating: "x", count: ToolStandard.longestDescription + 1)
         let fits = String(repeating: "x", count: ToolStandard.longestDescription)
@@ -173,8 +173,7 @@ struct ToolStandardTests {
             Tool(name: "long", description: long, inputSchema: schema, annotations: .init(), effect: .read, on: "thing"),
             Tool(name: "none", inputSchema: schema, annotations: .init(), effect: .read, on: "thing"),
         ]
-        #expect(ToolStandard.overlongTexts(instructions: fits, catalog: catalog) == ["long"])
-        #expect(ToolStandard.overlongTexts(instructions: long, catalog: []) == ["instructions"])
+        #expect(ToolStandard.overlongDescriptions(catalog) == ["long"])
     }
 
     @Test("A result at the limit passes untouched and one unit more is cut, with the notice first")
@@ -244,7 +243,7 @@ struct ToolStandardTests {
     @Test("tools/call passes every result through the guard")
     func protocolLayerGuards() async throws {
         let handler = MCPHandler(
-            name: "stub", version: "0.0.1", instructions: "Stub.",
+            name: "stub", version: "0.0.1",
             catalog: [
                 Tool(
                     name: "flood", inputSchema: ["type": "object"], annotations: .init(readOnlyHint: true),

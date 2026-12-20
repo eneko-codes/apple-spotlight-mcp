@@ -171,7 +171,7 @@ public struct Format: Sendable {
     static let emptyCaveat = """
 
 
-          An empty result does not prove that no such file exists. Spotlight answers from its index, so a file it has not indexed (written moments ago, excluded, on a network volume) is invisible. It gives no result and no error for a folder macOS refuses this server, and only the folders on the searched line were open when the call began.
+          An empty result does not prove that no such file exists. Spotlight answers from its index, so a file it has not indexed (written moments ago, excluded, on a network volume) is invisible, and so is the text inside a scanned PDF, which has no text layer, or inside an iCloud file that is not downloaded, so a kMDItemTextContent search cannot find them. It gives no result and no error for a folder macOS refuses this server, and only the folders on the searched line were open when the call began.
         """
 
     public func valueLists(

@@ -6,7 +6,7 @@ public enum ToolStandard {
 
     public static let usualPage = 10_000
 
-    public static let longestDescription = 4_000
+    public static let longestDescription = 160
 
     public static let longestError = 10_000
 
@@ -64,13 +64,8 @@ public enum ToolStandard {
         text.count > echoWidth ? String(text.prefix(echoWidth)) + "…" : text
     }
 
-    public static func overlongTexts(instructions: String, catalog: [Tool]) -> [String] {
-        var names: [String] = []
-        if instructions.utf16.count > longestDescription { names.append("instructions") }
-        for tool in catalog where (tool.description ?? "").utf16.count > longestDescription {
-            names.append(tool.name)
-        }
-        return names
+    public static func overlongDescriptions(_ catalog: [Tool]) -> [String] {
+        catalog.filter { ($0.description ?? "").utf16.count > longestDescription }.map(\.name)
     }
 }
 

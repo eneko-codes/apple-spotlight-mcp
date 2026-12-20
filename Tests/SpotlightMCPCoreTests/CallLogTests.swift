@@ -24,7 +24,7 @@ struct CallLogTests {
     ) async throws -> [[String: Value]] {
         let lines = Mutex<[String]>([])
         let handler = MCPHandler(
-            name: "notebook-mcp", version: "1.0.0", instructions: "", catalog: [Self.tool(effect)],
+            name: "notebook-mcp", version: "1.0.0", catalog: [Self.tool(effect)],
             tools: Answering(output: output), log: { line in lines.withLock { $0.append(line) } })
         _ = await handler.respond(
             to:

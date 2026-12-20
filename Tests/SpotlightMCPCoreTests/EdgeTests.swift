@@ -23,6 +23,7 @@ struct EdgeTests {
         for tool in Self.summaries {
             let result = await QueryToolTests.call(Self.summaryArguments(tool), tool: tool, store: FakeStore())
             #expect(result.text.contains("does not prove that no such file exists"), "\(tool)")
+            #expect(result.text.contains("scanned PDF") && result.text.contains("not downloaded"), "\(tool)")
         }
     }
 

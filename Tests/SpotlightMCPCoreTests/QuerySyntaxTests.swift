@@ -6,14 +6,22 @@ import Testing
 @Suite("Query syntax")
 struct QuerySyntaxTests {
 
-    @Test("Every example the query description teaches is valid query syntax", arguments: ToolCatalog.queryExamples)
+    @Test("Every example the malformed-query error teaches is valid query syntax", arguments: ToolCatalog.queryExamples)
     func examplesAreValid(example: String) {
         #expect(SystemSpotlightStore.isValid(example))
         #expect(NSPredicate(fromMetadataQueryString: example) != nil)
-        #expect(ToolCatalog.query.description?.contains(example) == true)
     }
 
-    @Test("Each form the description names is accepted", arguments: [
+    @Test("The malformed-query error carries the whole syntax a model needs to correct the call")
+    func errorTeachesTheSyntax() {
+        let message = ToolError.malformedQuery("foo bar").message
+        for piece in ["InRange(", "$time.today(-7)", "$time.iso(", "cd both", "&&", "backslash"] {
+            #expect(message.contains(piece), "\(piece)")
+        }
+        #expect(message.utf16.count <= ToolStandard.longestError / 5)
+    }
+
+    @Test("Each form the error names is accepted", arguments: [
         #"kMDItemFSName == "a""#, #"kMDItemFSName != "a""#, "kMDItemFSSize < 5", "kMDItemFSSize > 5",
         "kMDItemFSSize <= 5", "kMDItemFSSize >= 5", "InRange(kMDItemFSSize, 1, 2)",
         #"kMDItemFSName ==[c] "a*""#, #"kMDItemFSName ==[d] "a?""#, #"kMDItemFSName ==[cd] "a""#,

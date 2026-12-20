@@ -24,7 +24,7 @@ struct MCPProtocolTests {
     }
 
     private let handler = MCPHandler(
-        name: "stub", version: "0.0.1", instructions: "Stub instructions.",
+        name: "stub", version: "0.0.1",
         catalog: ["echo", "fails", "picture", "stuck"].map { name in
             Tool(
                 name: name, description: "Echoes.",
@@ -62,7 +62,7 @@ struct MCPProtocolTests {
         #expect(discovered["resultType"] == "complete")
         #expect(discovered["supportedVersions"] == ["2026-07-28"])
         #expect(discovered["capabilities"] == ["tools": ["listChanged": false]])
-        #expect(discovered["instructions"] == "Stub instructions.")
+        #expect(discovered["instructions"] == nil)
         #expect(discovered["ttlMs"] == .int(MCPHandler.catalogueLifetimeInMilliseconds))
         #expect(discovered["cacheScope"] == "public")
         #expect(discovered["_meta"] == ["io.modelcontextprotocol/serverInfo": ["name": "stub", "version": "0.0.1"]])

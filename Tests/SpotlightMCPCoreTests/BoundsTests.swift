@@ -300,10 +300,9 @@ struct BoundsTests {
         }
     }
 
-    @Test("The instructions and every tool description are within the longest a client keeps")
+    @Test("Every tool description is within the longest a client keeps")
     func textsAreWithinTheLimit() {
-        #expect(ToolStandard.overlongTexts(instructions: SpotlightMCPServer.instructions, catalog: ToolCatalog.all).isEmpty)
-        #expect(!SpotlightMCPServer.instructions.isEmpty)
+        #expect(ToolStandard.overlongDescriptions(ToolCatalog.all).isEmpty)
     }
 
     private func properties(of tool: Tool) -> [String: [String: Value]] {
@@ -330,8 +329,6 @@ struct BoundsTests {
         #expect(fields["searchScopes"]?["maxItems"]?.intValue == Configuration.maximumSearchScopes)
         #expect(fields["attributes"]?["maxItems"]?.intValue == Configuration.maximumAttributes)
         #expect(fields["sortDescriptors"]?["maxItems"]?.intValue == Configuration.maximumSortDescriptors)
-        let description = try #require(ToolCatalog.query.description)
-        #expect(description.contains("A page holds \(Self.defaultLimit) files by default, at most \(Self.limits.upperBound)"))
         for tool in ToolCatalog.all {
             #expect(Set(ToolCatalog.argumentNames(of: tool)) == Set(properties(of: tool).keys))
         }
@@ -344,7 +341,6 @@ struct BoundsTests {
             #expect(fields[argument]?["maxItems"]?.intValue == maximum)
             #expect(fields["limit"]?["maximum"]?.intValue == Configuration.rowLimitRange.upperBound)
             #expect(fields["limit"]?["default"]?.intValue == Configuration.defaultRowLimit)
-            #expect(tool.description?.contains("\(Configuration.defaultRowLimit) ") == true)
         }
         #expect(properties(of: ToolCatalog.status).isEmpty)
         let window = properties(of: ToolCatalog.getItem)

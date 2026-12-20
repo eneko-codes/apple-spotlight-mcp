@@ -12,18 +12,16 @@ public struct MCPHandler: Sendable {
 
     private let name: String
     private let version: String
-    private let instructions: String
     private let catalog: [Tool]
     private let tools: any ToolHandler
     private let log: @Sendable (String) -> Void
 
     public init(
-        name: String, version: String, instructions: String, catalog: [Tool],
+        name: String, version: String, catalog: [Tool],
         tools: any ToolHandler, log: @escaping @Sendable (String) -> Void
     ) {
         self.name = name
         self.version = version
-        self.instructions = instructions
         self.catalog = catalog
         self.tools = tools
         self.log = log
@@ -102,7 +100,6 @@ public struct MCPHandler: Sendable {
                 result: [
                     "supportedVersions": .array(Self.supportedVersions.map { .string($0) }),
                     "capabilities": .object(["tools": .object(["listChanged": .bool(false)])]),
-                    "instructions": .string(instructions),
                     "ttlMs": .int(Self.catalogueLifetimeInMilliseconds),
                     "cacheScope": .string("public"),
                 ], id: id)

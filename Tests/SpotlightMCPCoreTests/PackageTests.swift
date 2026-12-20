@@ -34,18 +34,14 @@ struct PackageTests {
         #expect(plist["CFBundleShortVersionString"] as? String == SpotlightMCPServer.version)
     }
 
-    @Test("The manifest lists exactly the tools offered and names every argument of each")
+    @Test("The manifest lists exactly the tools offered and describes each as the server does")
     func manifestAgreesWithTheCatalogue() throws {
         let listed = try #require(try manifest()["tools"] as? [[String: Any]])
         #expect(Set(listed.compactMap { $0["name"] as? String }) == Set(ToolCatalog.all.map(\.name)))
         for tool in ToolCatalog.all {
             let entry = try #require(listed.first { $0["name"] as? String == tool.name })
             let description = try #require(entry["description"] as? String)
-            for name in ToolCatalog.argumentNames(of: tool) {
-                #expect(
-                    description.range(of: "\\b\(name)\\b", options: .regularExpression) != nil,
-                    "\(name) is missing from the manifest description of \(tool.name)")
-            }
+            #expect(description == tool.description, "\(tool.name)")
         }
     }
 

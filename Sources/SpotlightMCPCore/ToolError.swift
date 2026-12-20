@@ -82,11 +82,14 @@ public enum ToolError: Error, Equatable {
             return """
                 The predicate is not valid Spotlight query syntax: '\(ToolStandard.echo(predicate))'
 
-                Nothing was run. The form is: attribute operator value, joined with && and ||, \
-                for example: kMDItemFSName == "*report*"c && kMDItemFSSize > 1000. Text values \
-                are in double quotes; a quote inside a value is escaped with a backslash. \
-                InRange is written InRange(kMDItemFSSize, 0, 100). The tool's description has \
-                the whole syntax.
+                Nothing was run. The form is attribute operator value. Operators: == != < > <= >= and \
+                InRange(attribute, minimum, maximum). Text values are in double quotes, with * for any \
+                characters and ? for one, and a backslash escapes a quote. A modifier follows the operator \
+                or the closing quote: c ignores case, d ignores diacritics, cd both. Join with && and ||, \
+                group with parentheses. Dates compare with $time.now, $time.today, $time.yesterday, \
+                $time.this_week, $time.this_month, $time.this_year, each with an optional signed number as \
+                in $time.today(-7), and $time.iso(2026-01-01T00:00:00Z). Examples:
+                \(ToolCatalog.queryExamples.prefix(3).joined(separator: "\n"))
                 """
 
         case .unknownAttribute(let argument, let name):

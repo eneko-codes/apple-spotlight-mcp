@@ -18,12 +18,30 @@ import os
 import re
 import sys
 
-LONGEST_DESCRIPTION = 4000
+LONGEST_TOOL_DESCRIPTION = 160
+LONGEST_ARGUMENT_DESCRIPTION = 120
 EFFECTS = {"read", "create", "update", "delete", "send", "run"}
 HINTS = ("readOnlyHint", "destructiveHint", "idempotentHint", "openWorldHint")
-NAMED_VERBS = {"delete", "move", "send", "run", "close", "terminate", "replace", "revert", "restore"}
-IDENTIFIER = re.compile(r"(^|_)ids?$|[iI]dentifiers?$")
-BORROWED_RESULT = re.compile(r"\bas ([a-z]+_[a-z_]+) (does|lists|returns|reads|gives|describes|shows)\b")
+NAMED_VERBS = {"delete", "remove", "move", "rename", "send", "run", "close", "print", "terminate", "replace", "revert", "restore"}
+NAME = re.compile(r"^[a-z]+(_[a-z]+)+$")
+
+BANNED_EVERYWHERE = [
+    (re.compile(r"\be\.g\.|\bi\.e\.|\bfor example\b|\bexamples?\b", re.I), "gives an example"),
+    (re.compile(r"\brefus|\bfails? (when|if|unless)\b|\berror (when|if|unless)\b", re.I), "describes a refusal or an error"),
+    (re.compile(r"\bconfirm\b|\bexpected_names?\b"), "states the confirm or expected_name rule"),
+    (re.compile(r"\bpermission|System Settings|Full Disk Access|\bmacOS asks\b", re.I), "talks about permissions"),
+    (re.compile(r"\bcannot\b|\bcan't\b|\bnever\b|\bdoes not\b", re.I), "says what the tool does not do"),
+    (re.compile(r"\bper page\b|\bnext page\b|\bpage size\b|\bpaged\b|\bwindow of\b|\bnotice\b|\bclipped\b|\bPass [a-z_]+=", re.I), "explains paging or notices"),
+    (re.compile(r"\b[A-Za-z]+Kit\b|Apple events|\.framework\b|\b[A-Z][A-Za-z]+\.[A-Za-z]+\(|\b[A-Za-z]+\([a-zA-Z:_]*\)"), "names the framework or interface used"),
+]
+BANNED_IN_TOOL = [
+    (re.compile(r"\breturns?\b|\bresults?\b|\bsorted\b|\bin [a-z ]*order\b", re.I), "describes the result"),
+    (re.compile(r"\b\d+\b"), "states a number or a limit"),
+    (re.compile(r"\bcall\b|\bcalled\b|\buse this\b|\bwhen you\b", re.I), "says when or in what order to call it"),
+]
+BANNED_IN_ARGUMENT = [
+    (re.compile(r"\bdefaults?\b|\bat (most|least)\b|\bmaximum\b|\bminimum\b|\bbetween \d", re.I), "states a default or a range"),
+]
 
 manifest = json.load(open(sys.argv[1]))
 answers = {}
@@ -49,20 +67,40 @@ def units(text):
     return len(text.encode("utf-16-le")) // 2
 
 
-def undescribed(schema, path):
+def members(schema, path):
     for name, member in (schema.get("properties") or {}).items():
         place = f"{path}{name}"
-        if not member.get("description"):
-            yield place
-        yield from undescribed(member, place + ".")
-        yield from undescribed(member.get("items") or {}, place + "[].")
+        yield place, member
+        yield from members(member, place + ".")
+        yield from members(member.get("items") or {}, place + "[].")
 
 
-if units(answers[1].get("instructions", "")) > LONGEST_DESCRIPTION:
-    report("instructions", f"longer than {LONGEST_DESCRIPTION} characters. A client cuts the rest.")
-listed = {tool["name"] for tool in manifest.get("tools", [])}
-for name in sorted(listed ^ names):
+def has_examples(schema):
+    if isinstance(schema, dict):
+        return "examples" in schema or any(has_examples(value) for value in schema.values())
+    if isinstance(schema, list):
+        return any(has_examples(value) for value in schema)
+    return False
+
+
+def check_text(tool, what, text, rules):
+    for pattern, problem in rules:
+        found = pattern.search(text)
+        if found:
+            report(tool, f"{what} {problem} ({found.group(0)!r}). Say only what it is for; put the rest in the result or error of the call it concerns.")
+    for other in names:
+        if re.search(rf"\b{other}\b", text):
+            report(tool, f"{what} names the tool {other}. Say which tool to call in the result or error where it is needed.")
+
+
+if answers[1].get("instructions"):
+    report("instructions", "the server sends instructions. Send none: move what they say into the results and errors of the calls they concern.")
+listed = {tool["name"]: tool.get("description", "") for tool in manifest.get("tools", [])}
+for name in sorted(set(listed) ^ names):
     report(name, "is in only one of manifest.json and tools/list. Make them equal.")
+for tool in tools:
+    if tool["name"] in listed and listed[tool["name"]] != tool.get("description", ""):
+        report(tool["name"], "has a different description in manifest.json. Copy the one tools/list sends.")
 
 for tool in tools:
     name = tool["name"]
@@ -74,27 +112,25 @@ for tool in tools:
     declared = tool.get("_meta") or {}
     effect = declared.get("codes.eneko.mcp/effect")
     unconfirmed = declared.get("codes.eneko.mcp/unconfirmedBecause")
-    paragraphs = [" ".join(part.split()) for part in description.split("\n\n")]
-    returns = [part for part in paragraphs if part.startswith("Returns")]
 
+    if not NAME.match(name):
+        report(name, "is not a lowercase <app>_<verb>[_<object>] name.")
     if not tool.get("title"):
         report(name, "has no title.")
-    if units(description) > LONGEST_DESCRIPTION:
-        report(name, f"has a description longer than {LONGEST_DESCRIPTION} characters. A client cuts the rest.")
-    if not returns:
-        report(name, "does not say what it returns. Add a paragraph that starts with Returns and lists every field.")
-    for part in returns:
-        borrowed = BORROWED_RESULT.search(part)
-        if borrowed:
-            report(name, f"explains its result by pointing at {borrowed.group(1)}. List the fields here.")
-    for place in undescribed(schema, ""):
-        report(name, f"does not describe the argument {place}.")
+    if not description:
+        report(name, "has no description. Say in one sentence what it does and what it acts on.")
+    if "\n" in description or units(description) > LONGEST_TOOL_DESCRIPTION:
+        report(name, f"has a description of {units(description)} characters. Say what it does and acts on in one sentence of at most {LONGEST_TOOL_DESCRIPTION}; put the rest in results and errors.")
+    check_text(name, "Its description", description, BANNED_EVERYWHERE + BANNED_IN_TOOL)
+    if has_examples(schema):
+        report(name, "has examples in its input schema. Remove them: the schema is sent on every turn.")
     if schema.get("additionalProperties") is not False:
         report(name, "accepts arguments it does not know. Set additionalProperties to false.")
-    for argument, member in properties.items():
+    for place, member in members(schema, ""):
         text = member.get("description", "")
-        if IDENTIFIER.search(argument) and "examples" not in member and not re.search(r"\b[a-z]+_[a-z_]+\b", text):
-            report(name, f"does not say which tool gives {argument}. Name it in the argument's description, or give examples.")
+        if "\n" in text or units(text) > LONGEST_ARGUMENT_DESCRIPTION:
+            report(name, f"describes {place} in {units(text)} characters. Say what it means in at most {LONGEST_ARGUMENT_DESCRIPTION}; put defaults and ranges in the schema.")
+        check_text(name, f"The description of {place}", text, BANNED_EVERYWHERE + BANNED_IN_ARGUMENT)
 
     missing = [hint for hint in HINTS if not isinstance(hints.get(hint), bool)]
     if missing:
@@ -109,6 +145,8 @@ for tool in tools:
     verbs = set(name.split("_")[1:])
     if "delete" in verbs and effect != "delete":
         report(name, f"is called delete and declares effect {effect}.")
+    if effect == "send" and "send" not in verbs:
+        report(name, "sends and its name does not say send. Name the act so the client's switch for it is recognisable.")
     if (effect in {"delete", "send", "run"} or verbs & NAMED_VERBS) and not required & {"expected_name", "expected_names"}:
         report(name, "acts on an object without requiring expected_name or expected_names, so nobody can see which.")
     risky = hints.get("destructiveHint") or (hints.get("openWorldHint") and effect != "read")
@@ -120,6 +158,7 @@ for tool in tools:
 if problems:
     for problem in problems:
         print(f"!! {problem}", file=sys.stderr)
+    print(f"!! {len(problems)} problems in {len(tools)} tools", file=sys.stderr)
     sys.exit(1)
 print(f"    {len(tools)} tools, each described, named and declared")
 PYTHON
