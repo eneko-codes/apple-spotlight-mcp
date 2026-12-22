@@ -168,7 +168,9 @@ extension ToolOutput {
     private static func cut(_ text: String, to room: Int) -> String {
         let units = text.utf16
         var head = String(units.prefix(room)) ?? String(units.prefix(room - 1)) ?? ""
-        if let lineBreak = head.lastIndex(where: \.isNewline) { head = String(head[..<lineBreak]) }
+        if let lineBreak = head.lastIndex(where: \.isNewline), head[..<lineBreak].utf16.count >= room / 2 {
+            head = String(head[..<lineBreak])
+        }
         return head
     }
 }

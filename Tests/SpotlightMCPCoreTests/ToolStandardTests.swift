@@ -207,6 +207,18 @@ struct ToolStandardTests {
         #expect(body.utf16.count < ToolStandard.longestResult)
     }
 
+    @Test("A line too long for the limit is shown up to the limit, not dropped for a break far before it")
+    func guardKeepsALongLine() {
+        let row = String(repeating: "r", count: ToolStandard.longestResult)
+        let cut = ToolOutput(text: "Showing 1–1 of 9 rows.\n\n" + row, objects: []).withinTheStandard()
+        guard case .text(let notice) = cut.content[0], case .text(let body) = cut.content[1] else {
+            Issue.record("expected the notice and the cut text")
+            return
+        }
+        #expect(body.hasPrefix("Showing 1–1 of 9 rows.\n\nrrr"))
+        #expect(body.utf16.count == ToolStandard.longestResult - notice.utf16.count)
+    }
+
     @Test("A cut never splits a surrogate pair, later text is dropped and images are kept")
     func guardKeepsCharactersAndImages() {
         let emoji = String(repeating: "😀", count: ToolStandard.longestResult)
