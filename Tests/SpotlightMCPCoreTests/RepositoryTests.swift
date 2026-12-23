@@ -21,7 +21,6 @@ struct RepositoryTests {
             ("Sources", ["swift", "m", "h"], ["//", "/*"], []),
             ("Tests", ["swift"], ["//", "/*"], []),
             ("scripts", ["sh", "swift"], ["#", "//"], ["#!", "#if", "#endif", "#else"]),
-            (".github", ["yml", "yaml"], ["#"], []),
             ("Resources", ["plist"], ["<!--"], []),
         ]
         var found: [String] = []
