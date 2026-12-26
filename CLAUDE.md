@@ -28,4 +28,4 @@ Tests run against `FakeStore`, with invented files and paths under `/Users/user`
 
 ## Diagnostics
 
-Logs go to stderr through `Diagnostics`: a fixed event, the tool name, the error's kind and a duration, never an argument, a result or an error's text. stdout is the JSON-RPC stream: never `print`.
+Logs go to stderr through `Diagnostics`; stdout is the JSON-RPC stream: never `print`.
