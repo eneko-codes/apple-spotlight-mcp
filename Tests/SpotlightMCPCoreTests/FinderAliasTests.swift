@@ -42,8 +42,10 @@ struct FinderAliasTests {
 
     @Test func leavesTheLastAliasWhenAskedTo() throws {
         defer { try? FileManager.default.removeItem(at: root) }
-        let path = url("note alias").path
-        #expect(try FinderAlias.following(path, includingLast: false) == path)
+        for suffix in ["", "/", "/."] {
+            let path = url("note alias").path + suffix
+            #expect(try FinderAlias.following(path, includingLast: false) == path)
+        }
     }
 
     @Test func leavesLinksAndPlainFilesAsGiven() throws {

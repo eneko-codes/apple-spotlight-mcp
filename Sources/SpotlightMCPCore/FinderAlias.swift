@@ -31,7 +31,7 @@ public enum FinderAlias {
         public var notices: [String] { followed.withLock { $0 } }
 
         fileprivate func add(alias: String, original: String) {
-            let notice = "'\(alias)' is a Finder alias of '\(original)'; the original was used."
+            let notice = "'\(alias)' is a Finder alias of '\(original)'; the alias was followed."
             followed.withLock { if !$0.contains(notice) { $0.append(notice) } }
         }
     }
@@ -48,6 +48,7 @@ public enum FinderAlias {
     public static func original(
         ofAliasAt path: String, isReadable: (String) -> Bool = processCanRead
     ) -> Original {
+        guard processCanRead(path) else { return .notReadable }
         guard
             let original = try? URL(
                 resolvingAliasFileAt: URL(fileURLWithPath: path),
@@ -71,7 +72,7 @@ public enum FinderAlias {
         _ path: String, includingLast: Bool = true, isReadable: (String) -> Bool = processCanRead
     ) throws -> String {
         guard path.hasPrefix("/") else { return path }
-        let components = (path as NSString).pathComponents.dropFirst()
+        let components = (path as NSString).pathComponents.dropFirst().filter { $0 != "/" && $0 != "." }
         var current = "/"
         var followedAny = false
         for (index, component) in components.enumerated() {
