@@ -87,12 +87,15 @@ struct AliasDispatchTests {
     }
 
     @Test("The notice about an alias counts towards the size of a result")
-    func noticeCounted() throws {
+    func noticeCounted() async {
         defer { try? FileManager.default.removeItem(at: folder) }
-        let size = try FinderAlias.$trail.withValue(FinderAlias.Trail()) {
-            _ = try FinderAlias.following(itemAlias.path)
-            return ToolStandard.fitting(ToolStandard.longestResult) { String(repeating: "a", count: $0) }.utf16.count
-        }
-        #expect(size == ToolStandard.longestResult / 2)
+        var rows = (0..<100).map { "\(originals.path)/\(String(repeating: "r", count: 200))-\($0)" }
+        let short = await query(originals, store: store(rows: rows))
+        rows[0] += String(repeating: "r", count: ToolStandard.longestResult - short.text.utf16.count - 10)
+        let plain = await query(originals, store: store(rows: rows))
+        #expect(plain.text.utf16.count == ToolStandard.longestResult - 10)
+        let aliased = await query(folderAlias, store: store(rows: rows))
+        #expect(aliased.text.contains("is a Finder alias of"))
+        #expect(aliased.text.utf16.count <= ToolStandard.longestResult)
     }
 }
