@@ -11,10 +11,10 @@ Every tool only reads. Row results are paged with `limit` and `offset`, and the 
 | Tool | Effect | What it does |
 |---|---|---|
 | `spotlight_status` | read | Names the four folders the server reads and its program's path. It opens no folder, so it shows no permission dialog. |
-| `spotlight_query` | read | Runs a Spotlight query string (`predicate`) over the four folders, or over `searchScopes` inside them, ordered by `sortDescriptors`, and returns `resultCount` and the values of `attributes` for one page (`limit`, `offset`, `timeout_seconds`). The description teaches the syntax: `==`, `!=`, `<`, `>`, `InRange`, the `c` and `d` modifiers, `*` and `?`, `&&`, `||`, `$time.today(-7)` and `$time.iso(...)`. |
+| `spotlight_query` | read | Runs a Spotlight query string (`predicate`) over the four folders, or over `searchScopes` inside them, ordered by `sortDescriptors`, and returns `resultCount` and the values of `attributes` for one page, with `aliasOf` or `aliasProblem` for a match that is a Finder alias, (`limit`, `offset`, `timeout_seconds`). The description teaches the syntax: `==`, `!=`, `<`, `>`, `InRange`, the `c` and `d` modifiers, `*` and `?`, `&&`, `||`, `$time.today(-7)` and `$time.iso(...)`. |
 | `spotlight_query_value_lists` | read | The distinct values of `valueListAttributes` among the matches, with a count each. |
 | `spotlight_query_groups` | read | The matches grouped by `groupingAttributes`, with `resultCount` and subgroups, depth first. |
-| `spotlight_get_item` | read | The Spotlight metadata of one file (`NSMetadataItem`): the attributes named, or all it has. `kMDItemTextContent` is searchable and never readable. |
+| `spotlight_get_item` | read | The Spotlight metadata of one file (`NSMetadataItem`): the attributes named, or all it has. `kMDItemTextContent` is searchable and never readable. A Finder alias is described as itself, with `aliasOf` or `aliasProblem`. |
 | `spotlight_list_attributes` | read | The attributes in Spotlight's schema, or those for one `contentType`, with display names and descriptions. |
 
 A malformed predicate is refused before anything runs: `NSPredicate(fromMetadataQueryString:)` is declared nullable but raises an Objective-C exception on a syntax error, so every query string is first checked with `MDQueryCreate`, which returns `NULL` for it.
@@ -30,6 +30,8 @@ The server runs inside the macOS App Sandbox, and the sandbox, not the server's 
 - It has no network entitlement and sends no Apple event.
 
 The permission macOS asks for is the Files & Folders one, the first time a query opens `~/Desktop`, `~/Documents` or `~/Downloads`. `~/Code` is not protected by macOS and asks for nothing. If the answer was no, turn the folder on under System Settings → Privacy & Security → Files & Folders → `apple-spotlight-mcp` (add the server with + first if it is not listed); it takes effect at once. Before macOS 27.3 that list cannot be edited, and the only way is Full Disk Access, which is the whole disk.
+
+A `searchScopes` entry or `path` that goes through a folder alias is followed to the original, and the result says so; so is a `searchScopes` entry that is itself an alias. An alias there whose original is gone or cannot be read fails the call.
 
 A query opens each folder it searches before asking Spotlight, and leaves out a default folder that macOS refuses, saying so. A `searchScopes` entry that macOS refuses is an error. `spotlight_status` opens no folder, so it never shows a permission dialog, and the server shows none at launch either.
 

@@ -13,6 +13,7 @@ Tests run against `FakeStore`, with invented files and paths under `/Users/user`
 ## Architecture
 
 - `Folders` names the four folders. They are the entitlements' folders, and `PackageTests` holds the two together. Nothing in the code limits a path: the sandbox does, and `SystemSpotlightStore.probe` opens the path with `open(2)` so that the error number says which refusal it was (`EPERM` is macOS, `EACCES` the file's own mode).
+- A Finder alias is a file to Spotlight, so `FinderAlias` follows the aliases of `searchScopes` and of the folders of `path` before they are canonicalised, and names the original of each matched or read item that is an alias (`aliasOf`, `aliasProblem`).
 - A query probes every folder it will search, drops a default folder that is not open and names it in a notice, and refuses a named `searchScopes` entry that is not open. Spotlight itself returns nothing and no error for a folder it may not read.
 - `SpotlightRunner` reads only the rows of one page; `resultCount` is the total. Value lists and groups are gathered whole and paged by `ToolStandard.page`; groups are flattened depth first, each level ordered by `resultCount` then value.
 - Only the `sortDescriptors` the caller gave reach `NSMetadataQuery`. No path key is appended as a tiebreak: Spotlight does not sort by `kMDItemPath`.

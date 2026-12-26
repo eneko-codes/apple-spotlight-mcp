@@ -1,0 +1,95 @@
+import Foundation
+import os
+
+public enum FinderAlias {
+
+    public enum Original: Equatable, Sendable {
+        case readable(String)
+        case notFound
+        case notReadable
+    }
+
+    public enum Problem: Error, LocalizedError, Equatable, Sendable {
+        case originalNotFound(alias: String)
+        case originalNotReadable(alias: String)
+
+        public var errorDescription: String? {
+            switch self {
+            case .originalNotFound(let alias):
+                "'\(alias)' is a Finder alias whose original cannot be found: it was deleted or replaced, or its volume is not mounted. The alias itself is there. Nothing was done."
+            case .originalNotReadable(let alias):
+                "'\(alias)' is a Finder alias whose original this server cannot read, so it was not followed. Nothing was done."
+            }
+        }
+    }
+
+    public final class Trail: Sendable {
+        private let followed = OSAllocatedUnfairLock<[String]>(initialState: [])
+
+        public init() {}
+
+        public var notices: [String] { followed.withLock { $0 } }
+
+        fileprivate func add(alias: String, original: String) {
+            let notice = "'\(alias)' is a Finder alias of '\(original)'; the original was used."
+            followed.withLock { if !$0.contains(notice) { $0.append(notice) } }
+        }
+    }
+
+    @TaskLocal public static var trail: Trail?
+
+    public static func processCanRead(_ path: String) -> Bool { access(path, R_OK) == 0 }
+
+    public static func isAlias(_ path: String) -> Bool {
+        let values = try? URL(fileURLWithPath: path).resourceValues(forKeys: [.isAliasFileKey, .isSymbolicLinkKey])
+        return values?.isAliasFile == true && values?.isSymbolicLink != true
+    }
+
+    public static func original(
+        ofAliasAt path: String, isReadable: (String) -> Bool = processCanRead
+    ) -> Original {
+        guard
+            let original = try? URL(
+                resolvingAliasFileAt: URL(fileURLWithPath: path),
+                options: [.withoutUI, .withoutMounting, .withoutImplicitStartAccessing])
+        else { return .notFound }
+        return isReadable(original.path) ? .readable(original.path) : .notReadable
+    }
+
+    public static func fields(
+        forItemAt path: String, isReadable: (String) -> Bool = processCanRead
+    ) -> [String: String] {
+        guard isAlias(path) else { return [:] }
+        return switch original(ofAliasAt: path, isReadable: isReadable) {
+        case .readable(let original): ["aliasOf": original]
+        case .notFound: ["aliasProblem": "originalNotFound"]
+        case .notReadable: ["aliasProblem": "originalNotReadable"]
+        }
+    }
+
+    public static func following(
+        _ path: String, includingLast: Bool = true, isReadable: (String) -> Bool = processCanRead
+    ) throws -> String {
+        guard path.hasPrefix("/") else { return path }
+        let components = (path as NSString).pathComponents.dropFirst()
+        var current = "/"
+        var followedAny = false
+        for (index, component) in components.enumerated() {
+            current = (current as NSString).appendingPathComponent(component)
+            guard includingLast || index < components.count - 1 else { continue }
+            let target = URL(fileURLWithPath: current).resolvingSymlinksInPath().path
+            guard isAlias(target) else { continue }
+            switch original(ofAliasAt: target, isReadable: isReadable) {
+            case .readable(let original):
+                trail?.add(alias: current, original: original)
+                current = original
+                followedAny = true
+            case .notFound:
+                throw Problem.originalNotFound(alias: current)
+            case .notReadable:
+                throw Problem.originalNotReadable(alias: current)
+            }
+        }
+        return followedAny ? current : path
+    }
+}

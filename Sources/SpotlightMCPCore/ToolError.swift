@@ -13,6 +13,7 @@ public enum ToolError: Error, Equatable {
     case unknownAttribute(argument: String, name: String)
     case noMetadata(path: String)
     case storeFailure(String)
+    case aliasNotFollowed(FinderAlias.Problem)
 
     static func macOSRefusal(path: String, home: String = UserHome.path) -> String {
         let folders = Folders.reachable(home: home)
@@ -34,6 +35,9 @@ public enum ToolError: Error, Equatable {
 
     public var message: String {
         switch self {
+        case .aliasNotFollowed(let problem):
+            return problem.localizedDescription
+
         case .notFound(let path):
             return "Nothing exists at '\(ToolStandard.echo(path))'."
 

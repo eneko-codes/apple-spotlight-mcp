@@ -40,7 +40,7 @@ public enum ToolStandard {
     public static func fitting(_ size: Int, render: (Int) -> String) -> String {
         var size = size
         var text = render(size)
-        while text.utf16.count > longestResult, size > 1 {
+        while withNotices(FinderAlias.trail?.notices ?? [], text).utf16.count > longestResult, size > 1 {
             size /= 2
             text = render(size)
         }
