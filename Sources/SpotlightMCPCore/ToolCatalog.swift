@@ -9,7 +9,10 @@ public enum ToolCatalog {
     public static let getItemName = "spotlight_get_item"
     public static let listAttributesName = "spotlight_list_attributes"
 
-    public static let all = [status, query, valueLists, groups, getItem, listAttributes]
+    public static let all = [
+        ChosenFolders.tool(prefix: "spotlight"),
+        status, query, valueLists, groups, getItem, listAttributes,
+    ]
 
     static func argumentNames(of tool: Tool) -> [String] {
         guard case .object(let schema) = tool.inputSchema,
@@ -66,7 +69,7 @@ public enum ToolCatalog {
 
     private static let predicateHelp = "Spotlight metadata query string."
 
-    private static let searchScopesHelp = "Folders to search; omitted, every folder this server reaches."
+    private static let searchScopesHelp = "Folders to search; omitted, every chosen folder."
 
     private static let timeout = integer(
         "Seconds Spotlight may take to gather results.",
@@ -91,7 +94,7 @@ public enum ToolCatalog {
     static let status = Tool(
         name: statusName,
         title: "Spotlight folders and permissions",
-        description: "Shows the folders this server can search and the path of its program file.",
+        description: "Shows the folders the person chose for this server, and the path of its program file.",
         inputSchema: object(properties: [:]),
         annotations: readOnly, effect: .read, on: "folder")
 

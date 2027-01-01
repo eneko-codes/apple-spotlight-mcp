@@ -4,7 +4,7 @@ This server exposes Spotlight: native metadata queries, value lists, groups, one
 
 ## Data
 
-Tests run against `FakeStore`, with invented files and paths under `/Users/user`. A live check uses invented files in a folder of its own under `~/Code`, queried by that folder only, and deleted afterwards: Spotlight does not index temporary directories, so `$TMPDIR` finds nothing, and a default query opens Desktop, Documents and Downloads, which shows permission dialogs.
+Tests run against `FakeStore`, with invented files and paths under `/Users/user`. A live check uses invented files in a folder of its own, chosen in the folder panel, and deletes them afterwards: Spotlight does not index temporary directories, so `$TMPDIR` finds nothing.
 
 ## Frameworks
 
@@ -12,8 +12,9 @@ Tests run against `FakeStore`, with invented files and paths under `/Users/user`
 
 ## Architecture
 
-- `Folders` names the four folders. They are the entitlements' folders, and `PackageTests` holds the two together. Nothing in the code limits a path: the sandbox does, and `SystemSpotlightStore.probe` opens the path with `open(2)` so that the error number says which refusal it was (`EPERM` is macOS, `EACCES` the file's own mode).
-- A query probes every folder it will search, drops a default folder that is not open and names it in a notice, and refuses a named `searchScopes` entry that is not open. Spotlight itself returns nothing and no error for a folder it may not read.
+- The folders are the person's choice: `ChosenFolders` opens the panel, keeps the bookmarks and reopens them, and no code or entitlement names one. `SpotlightTools` reads `folders.paths` on each call, because a folder can be chosen while the server runs.
+- `requireReachable` refuses a path outside the chosen folders even where the sandbox leaves it open, as it does for system folders, and `SystemSpotlightStore.probe` opens the path with `open(2)` so that the error number says which refusal it was (`EPERM` is macOS, `EACCES` the file's own mode).
+- A query searches every chosen folder unless `searchScopes` names some. It probes each, drops a chosen folder that is not open and names it in a notice, and refuses a named entry that is not open. With no folder chosen it throws `noFolderChosen`. Spotlight itself returns nothing and no error for a folder it may not read, so an empty result would hide all of this.
 - `SpotlightRunner` reads only the rows of one page; `resultCount` is the total. Value lists and groups are gathered whole and paged by `ToolStandard.page`; groups are flattened depth first, each level ordered by `resultCount` then value.
 - Only the `sortDescriptors` the caller gave reach `NSMetadataQuery`. No path key is appended as a tiebreak: Spotlight does not sort by `kMDItemPath`.
 - `NSPredicate(fromMetadataQueryString:)` raises an Objective-C exception on a syntax error, which Swift cannot catch. `SystemSpotlightStore.isValid` runs `MDQueryCreate` first, and `QuerySyntaxTests` holds whatever `isValid` accepts to build with the initialiser.

@@ -4,20 +4,18 @@ public struct SpotlightTools: ToolHandler {
     private let store: any SpotlightStore
     private let format: Format
     private let timeout: Duration
-    private let folders: [ReachableFolder]
-    private let home: String
+    private let folders: ChosenFolders
 
     public init(
         store: any SpotlightStore,
-        home: String = UserHome.path,
+        folders: ChosenFolders = .shared,
         calendar: Calendar = .current,
         timeout: Duration = SpotlightTools.defaultTimeout
     ) {
         self.timeout = timeout
-        self.home = home
         self.store = store
-        self.format = Format(calendar: calendar, folders: Folders.reachable(home: home))
-        self.folders = Folders.reachable(home: home)
+        self.format = Format(calendar: calendar, folders: folders)
+        self.folders = folders
     }
 
     public static let defaultTimeout = Duration.seconds(170)
@@ -104,12 +102,17 @@ public struct SpotlightTools: ToolHandler {
     }
 
     private func requireReachable(_ path: String) throws {
+        guard folders.contains(path) else { throw refused(path) }
         switch store.probe(path) {
         case .reachable: return
         case .missing: throw ToolError.notFound(path: path)
-        case .macOSRefused: throw ToolError.macOSRefused(path: path, home: home)
+        case .macOSRefused: throw refused(path)
         case .modeRefused: throw ToolError.filePermissionRefused(path: path)
         }
+    }
+
+    private func refused(_ path: String) -> ToolError {
+        .macOSRefused(reason: folders.refusal(path: path, prefix: "spotlight"))
     }
 
     private func plan(_ arguments: Arguments) throws -> SearchPlan {
@@ -125,10 +128,11 @@ public struct SpotlightTools: ToolHandler {
         }
         var searched: [String] = []
         var skipped: [SkippedFolder] = []
-        for folder in folders {
-            let path = store.canonicalise(folder.path)
+        let chosen = folders.paths
+        guard !chosen.isEmpty else { throw ToolError.noFolderChosen }
+        for path in chosen {
             let state = store.probe(path)
-            if state == .reachable { searched.append(path) } else { skipped.append(SkippedFolder(path: folder.path, state: state)) }
+            if state == .reachable { searched.append(path) } else { skipped.append(SkippedFolder(path: path, state: state)) }
         }
         guard !searched.isEmpty else {
             throw ToolError.nothingToSearch(reasons: format.skippedLines(skipped))

@@ -2,33 +2,26 @@ import Foundation
 
 public struct Format: Sendable {
     let calendar: Calendar
-    let folders: [ReachableFolder]
+    let folders: ChosenFolders
 
-    public init(calendar: Calendar, folders: [ReachableFolder] = Folders.reachable()) {
+    public init(calendar: Calendar, folders: ChosenFolders = .shared) {
         self.calendar = calendar
         self.folders = folders
     }
 
     func skippedLines(_ skipped: [SkippedFolder]) -> [String] {
         skipped.map { folder in
-            let name = Folders.containing(folder.path, in: folders).map(Folders.shortName) ?? folder.path
             switch folder.state {
-            case .reachable: return "\(name) was searched."
-            case .missing: return "\(name) does not exist."
-            case .modeRefused: return "\(name): its own permissions do not let this account read it."
-            case .macOSRefused:
-                let steps = Folders.containing(folder.path, in: folders).map { Folders.grantSteps(for: $0) } ?? "it is outside the folders this server can reach"
-                return "\(name): macOS refuses this server access; \(steps)."
+            case .reachable: return "\(folder.path) was searched."
+            case .missing: return "\(folder.path) does not exist."
+            case .modeRefused: return "\(folder.path): its own permissions do not let this account read it."
+            case .macOSRefused: return folders.refusal(path: folder.path, prefix: "spotlight")
             }
         }
     }
 
-    func named(_ path: String) -> String {
-        folders.first { $0.path == path }.map(Folders.shortName) ?? path
-    }
-
     func searchedLine(_ plan: SearchPlan) -> String {
-        "\n  searched: " + Self.someOf(plan.searched.map(named))
+        "\n  searched: " + Self.someOf(plan.searched)
     }
 
     func skippedNotices(_ plan: SearchPlan) -> [String] {
@@ -171,7 +164,7 @@ public struct Format: Sendable {
     static let emptyCaveat = """
 
 
-          An empty result does not prove that no such file exists. Spotlight answers from its index, so a file it has not indexed (written moments ago, excluded, on a network volume) is invisible, and so is the text inside a scanned PDF, which has no text layer, or inside an iCloud file that is not downloaded, so a kMDItemTextContent search cannot find them. It gives no result and no error for a folder macOS refuses this server, and only the folders on the searched line were open when the call began.
+          An empty result does not prove that no such file exists. Spotlight answers from its index, so a file it has not indexed (written moments ago, excluded, on a network volume) is invisible, and so is the text inside a scanned PDF, which has no text layer, or inside an iCloud file that is not downloaded, so a kMDItemTextContent search cannot find them. It gives no result and no error for a folder macOS refuses this server. Only the folders on the searched line were searched; spotlight_choose_folder lets the person choose another.
         """
 
     public func valueLists(
@@ -290,26 +283,10 @@ public struct Format: Sendable {
     }
 
     public func status(binaryPath: String) -> String {
-        var text = "Spotlight scope: this server reads \(Folders.summary(folders)), fixed by the App Sandbox, and nothing else.\n\n"
-        text += Self.block([
+        Self.block([
             ("binary", binaryPath),
             ("process", "pid \(ProcessInfo.processInfo.processIdentifier)"),
             ("time zone", calendar.timeZone.identifier),
-        ])
-        text += "\n\nFolders:\n"
-        text += folders.map { folder in
-            "  \(folder.path) — read only\(folder.isProtectedByPrivacy ? ", macOS asks for permission on first use" : ", macOS asks for no permission")"
-        }.joined(separator: "\n")
-        text += """
-
-
-            Nothing was opened to produce this text, so it shows no permission dialog and cannot say whether \
-            macOS lets this server into a folder. A query opens each folder it searches and says on its \
-            searched line which were open; if macOS refuses one, open System Settings → Privacy & Security → \
-            Files & Folders → apple-spotlight-mcp and turn the folder on (add the server with + if it is not \
-            listed). It takes effect at once. Before macOS 27.3 that list cannot be edited, and the only way is \
-            Full Disk Access, which is the whole disk.
-            """
-        return text
+        ]) + "\n\n" + folders.summary + " spotlight_choose_folder lets the person choose one."
     }
 }

@@ -16,7 +16,7 @@ struct BoundsTests {
         tool: String = ToolCatalog.queryName,
         store: any SpotlightStore, timeout: Duration = SpotlightTools.defaultTimeout
     ) async -> ToolOutput {
-        let tools = SpotlightTools(store: store, home: "/Users/user", calendar: calendar, timeout: timeout)
+        let tools = SpotlightTools(store: store, folders: QueryToolTests.chosen, calendar: calendar, timeout: timeout)
         return await tools.handle(ToolCall(name: tool, arguments: arguments))
     }
 
@@ -292,7 +292,7 @@ struct BoundsTests {
             .timedOut(seconds: 60, advice: SpotlightTools.timeoutAdvice(for: ToolCatalog.queryName)),
             .storeFailure(long), .malformedQuery(long), .unknownAttribute(argument: "attributes", name: long),
             .noMetadata(path: long),
-            .notFound(path: long), .macOSRefused(path: long), .filePermissionRefused(path: long),
+            .notFound(path: long), .macOSRefused(reason: QueryToolTests.chosen.refusal(path: long, prefix: "spotlight")), .noFolderChosen, .filePermissionRefused(path: long),
             .nothingToSearch(reasons: (0..<4).map { _ in String(repeating: "r", count: 300) }),
         ]
         for error in errors {
