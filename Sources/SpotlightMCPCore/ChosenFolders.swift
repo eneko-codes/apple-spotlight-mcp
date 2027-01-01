@@ -111,7 +111,24 @@ public final class ChosenFolders: Sendable {
         }
         guard isFirst else { return .alreadyOpen }
         defer { state.withLock { $0.panelIsOpen = false } }
+        await Self.runApplication()
         return await runPanel(startingAt: start, server: server)
+    }
+
+    private static let applicationRuns = Mutex(false)
+
+    private static func runApplication() async {
+        let isFirst = applicationRuns.withLock { runs in
+            defer { runs = true }
+            return !runs
+        }
+        guard isFirst else { return }
+        await withCheckedContinuation { ready in
+            RunLoop.main.perform {
+                ready.resume()
+                MainActor.assumeIsolated { NSApplication.shared.run() }
+            }
+        }
     }
 
     @MainActor
