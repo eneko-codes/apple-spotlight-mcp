@@ -86,6 +86,17 @@ struct ChosenFoldersTests {
         #expect(output.text.contains("still open"))
     }
 
+    @Test("A client that leaves is noticed, so its server does not stay behind with an open panel")
+    func departure() throws {
+        let pipe = Pipe()
+        let reading = pipe.fileHandleForReading.fileDescriptor
+        #expect(!ChosenFolders.isClosed(reading))
+        try pipe.fileHandleForWriting.write(contentsOf: Data("unread".utf8))
+        #expect(!ChosenFolders.isClosed(reading))
+        try pipe.fileHandleForWriting.close()
+        #expect(ChosenFolders.isClosed(reading))
+    }
+
     @Test("A refusal names the tool that lets the person choose, and a chosen folder is not asked for again")
     func refusals() {
         let none = ChosenFolders(paths: [], canWrite: true)

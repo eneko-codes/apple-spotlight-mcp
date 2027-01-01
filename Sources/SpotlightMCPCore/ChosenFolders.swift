@@ -129,6 +129,12 @@ public final class ChosenFolders: Sendable {
         panel.directoryURL = start
         panel.level = .modalPanel
         application.activate()
+        let departure = Timer(timeInterval: 1, repeats: true) { _ in
+            guard Self.isClosed(STDIN_FILENO) else { return }
+            MainActor.assumeIsolated { NSApplication.shared.abortModal() }
+        }
+        RunLoop.main.add(departure, forMode: .modalPanel)
+        defer { departure.invalidate() }
         guard panel.runModal() == .OK else { return .cancelled }
         do {
             try remember(panel.urls)
@@ -136,6 +142,11 @@ public final class ChosenFolders: Sendable {
             return .failed(error.localizedDescription)
         }
         return .chosen(panel.urls.map(Self.normalised))
+    }
+
+    static func isClosed(_ descriptor: Int32) -> Bool {
+        var watched = pollfd(fd: descriptor, events: Int16(POLLIN), revents: 0)
+        return poll(&watched, 1, 0) > 0 && watched.revents & Int16(POLLHUP) != 0
     }
 
     private static func entitlement(_ name: String) -> Bool {
