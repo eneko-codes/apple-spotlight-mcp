@@ -32,10 +32,10 @@ struct CatalogueTests {
         }
     }
 
-    @Test("Every tool is read-only")
+    @Test("Every tool but the one that opens the folder panel is read-only")
     func everyToolIsReadOnly() {
         for tool in ToolCatalog.all {
-            #expect(tool.annotations.readOnlyHint == true, "\(tool.name) is mis-annotated")
+            #expect(tool.annotations.readOnlyHint == !tool.name.hasSuffix(ChosenFolders.toolSuffix), "\(tool.name) is mis-annotated")
         }
     }
 }

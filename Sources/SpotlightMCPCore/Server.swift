@@ -2,7 +2,7 @@ import Foundation
 
 public enum SpotlightMCPServer {
     public static let name = "apple-spotlight-mcp"
-    public static let version = "2.0.1"
+    public static let version = "3.0.0"
 
     public static func run(store: any SpotlightStore = SystemSpotlightStore()) async {
         Diagnostics.started(version: version)
@@ -13,6 +13,6 @@ public enum SpotlightMCPServer {
     public static func handler(tools: SpotlightTools, log: @escaping @Sendable (String) -> Void) -> MCPHandler {
         MCPHandler(
             name: name, version: version,
-            catalog: ToolCatalog.all, tools: tools, log: log)
+            catalog: ToolCatalog.all, tools: FolderChoosing(tools, server: name), log: log)
     }
 }

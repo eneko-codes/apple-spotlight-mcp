@@ -60,8 +60,7 @@ final class FakeStore: SpotlightStore, @unchecked Sendable {
     func canonicalise(_ path: String) -> String { (path as NSString).standardizingPath }
     func probe(_ path: String) -> FolderState {
         if let state = folderStates[path] { return state }
-        let inside = Folders.reachable(home: "/Users/user").contains { path == $0.path || path.hasPrefix($0.path + "/") }
-        return inside ? .reachable : .macOSRefused
+        return QueryToolTests.chosen.contains(path) ? .reachable : .macOSRefused
     }
     func isValidQuery(_ predicate: String) -> Bool { SystemSpotlightStore.isValid(predicate) }
     func knowsAttribute(_ name: String) -> Bool { !unknownAttributes.contains(name) }
