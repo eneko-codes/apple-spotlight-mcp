@@ -25,6 +25,8 @@ struct AliasDispatchTests {
         try Self.makeAlias(folderAlias, of: originals)
     }
 
+    private var chosen: ChosenFolders { ChosenFolders(paths: [folder.path], canWrite: false) }
+
     private static func makeAlias(_ alias: URL, of original: URL) throws {
         try URL.writeBookmarkData(try original.bookmarkData(options: .suitableForBookmarkFile), to: alias)
     }
@@ -39,7 +41,7 @@ struct AliasDispatchTests {
 
     private func query(_ scope: URL, store: FakeStore) async -> ToolOutput {
         await QueryToolTests.call(
-            ["predicate": .string(QueryToolTests.predicate), "searchScopes": [.string(scope.path)]], store: store)
+            ["predicate": .string(QueryToolTests.predicate), "searchScopes": [.string(scope.path)]], store: store, folders: chosen)
     }
 
     @Test("A folder alias in searchScopes is searched as its original, and the result says so")
@@ -77,12 +79,12 @@ struct AliasDispatchTests {
         let store = store()
         store.itemRecord = ItemRecord(path: itemAlias.path, values: [])
         let found = await QueryToolTests.call(
-            ["path": .string(itemAlias.path)], tool: ToolCatalog.getItemName, store: store)
+            ["path": .string(itemAlias.path)], tool: ToolCatalog.getItemName, store: store, folders: chosen)
         #expect(store.lastItemPath == itemAlias.path)
         #expect(found.text.contains("aliasOf = "))
         try FileManager.default.removeItem(at: item)
         let gone = await QueryToolTests.call(
-            ["path": .string(itemAlias.path)], tool: ToolCatalog.getItemName, store: store)
+            ["path": .string(itemAlias.path)], tool: ToolCatalog.getItemName, store: store, folders: chosen)
         #expect(gone.text.contains("aliasProblem = originalNotFound"))
     }
 

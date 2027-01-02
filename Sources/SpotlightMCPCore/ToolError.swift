@@ -2,8 +2,9 @@ import Foundation
 
 public enum ToolError: Error, Equatable {
     case notFound(path: String)
-    case macOSRefused(path: String, home: String = UserHome.path)
+    case macOSRefused(reason: String)
     case filePermissionRefused(path: String)
+    case noFolderChosen
     case nothingToSearch(reasons: [String])
     case badArgument(name: String, reason: String)
     case unknownArguments([String], allowed: [String])
@@ -15,40 +16,28 @@ public enum ToolError: Error, Equatable {
     case storeFailure(String)
     case aliasNotFollowed(FinderAlias.Problem)
 
-    static func macOSRefusal(path: String, home: String = UserHome.path) -> String {
-        let folders = Folders.reachable(home: home)
-        let reach = "The App Sandbox, which macOS enforces, decides what this server can reach: it can read \(Folders.summary(folders))."
-        guard let folder = Folders.containing(path, in: folders) else {
-            return "macOS refused access to '\(ToolStandard.echo(path))': it is outside the folders this server can reach. \(reach) Spotlight is searched only inside them."
-        }
-        guard folder.isProtectedByPrivacy else {
-            return """
-                macOS refused access to '\(ToolStandard.echo(path))' although it is inside \(Folders.shortName(folder)), which the \
-                sandbox allows. The file or its folder may carry a system flag or an access control entry that denies this server.
-                """
-        }
-        return """
-            macOS refused access to '\(ToolStandard.echo(path))' although it is inside \(Folders.shortName(folder)), which the \
-            sandbox allows. That is macOS's privacy permission, not the file's own permissions: \(Folders.grantSteps(for: folder)).
-            """
-    }
-
     public var message: String {
         switch self {
         case .aliasNotFollowed(let problem):
-            return problem.localizedDescription
+            return FinderAlias.explanation(of: problem, chooser: "spotlight" + ChosenFolders.toolSuffix)
 
         case .notFound(let path):
             return "Nothing exists at '\(ToolStandard.echo(path))'."
 
-        case .macOSRefused(let path, let home):
-            return Self.macOSRefusal(path: path, home: home)
+        case .macOSRefused(let reason):
+            return reason
 
         case .filePermissionRefused(let path):
             return """
                 The file's own permissions do not let this account read '\(ToolStandard.echo(path))'. macOS reported an \
                 ordinary permission error, not a sandbox or privacy refusal, so System Settings is not the fix. Change the \
                 permissions of the file or folder, for example in Finder's Get Info → Sharing & Permissions.
+                """
+
+        case .noFolderChosen:
+            return """
+                No folder is chosen for this server yet, so there is nothing to search and Spotlight was not asked. Call \
+                spotlight\(ChosenFolders.toolSuffix) so that the person can choose one, then repeat this call.
                 """
 
         case .nothingToSearch(let reasons):

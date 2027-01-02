@@ -66,6 +66,13 @@ struct FinderAliasTests {
         #expect(FinderAlias.fields(forItemAt: path) { _ in false } == ["aliasProblem": "originalNotReadable"])
     }
 
+    @Test func saysHowToOpenTheOriginalsFolderOnlyWhenThatCanHelp() {
+        let closed = FinderAlias.explanation(of: .originalNotReadable(alias: "/a"), chooser: "invented_choose_folder")
+        let gone = FinderAlias.explanation(of: .originalNotFound(alias: "/a"), chooser: "invented_choose_folder")
+        #expect(closed.contains("invented_choose_folder"))
+        #expect(!gone.contains("invented_choose_folder"))
+    }
+
     @Test func saysWhenTheOriginalIsGone() throws {
         defer { try? FileManager.default.removeItem(at: root) }
         try FileManager.default.removeItem(at: url("originals/folder/note.txt"))

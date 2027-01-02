@@ -23,6 +23,12 @@ public enum FinderAlias {
         }
     }
 
+    public static func explanation(of problem: Problem, chooser tool: String) -> String {
+        guard case .originalNotReadable = problem else { return problem.localizedDescription }
+        return problem.localizedDescription
+            + " If its folder was never chosen for this server, call \(tool) so that the person can choose it, then repeat this call."
+    }
+
     public final class Trail: Sendable {
         private let followed = OSAllocatedUnfairLock<[String]>(initialState: [])
 
