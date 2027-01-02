@@ -73,6 +73,11 @@ public struct Format: Sendable {
             + (names.count > few ? " and \(names.count - few) more" : "")
     }
 
+    func aliasFields(_ path: String) -> [String] {
+        FinderAlias.fields(forItemAt: path, isReadable: folders.holdsReadable)
+            .map { "\($0.key) = \(Self.oneLine($0.value))" }
+    }
+
     func value(_ value: MetadataValue?) -> String {
         guard let value else { return "(none)" }
         switch value {
@@ -110,6 +115,7 @@ public struct Format: Sendable {
             var clipped = false
             let lines = kept.map { row -> String in
                 var text = "  " + Self.oneLine(row.path)
+                for field in aliasFields(row.path) { text += "\n      \(field)" }
                 for attribute in row.values {
                     let cut = Self.clip(self.value(attribute.value), to: Configuration.valueWidth)
                     clipped = clipped || cut.clipped
@@ -241,7 +247,8 @@ public struct Format: Sendable {
         -> String
     {
         let lines = record.values.map { "  \($0.name) = \(value($0.value))" }
-        let text = ([record.path, ""] + lines).joined(separator: "\n")
+        let alias = aliasFields(record.path).map { "  \($0)" }
+        let text = ([record.path, ""] + alias + lines).joined(separator: "\n")
         let window = ToolStandard.window(
             of: text, characterOffset: characterOffset, maxCharacters: maxCharacters)
         return ToolStandard.withNotices(notices + [window.notice].compactMap { $0 }, window.text)

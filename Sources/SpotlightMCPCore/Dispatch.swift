@@ -33,34 +33,46 @@ public struct SpotlightTools: ToolHandler {
 
     public func handle(_ parameters: ToolCall) async -> ToolOutput {
         let started = ContinuousClock.now
-        let outcome = await Deadline.run(within: timeout) {
-            do {
-                return Result<Rendered, any Error>.success(try await run(parameters))
-            } catch {
-                return .failure(error)
+        let trail = FinderAlias.Trail()
+        let outcome = await FinderAlias.$trail.withValue(trail) {
+            await ToolStandard.$noticesAddedLater.withValue({ trail.notices }) {
+                await Deadline.run(within: timeout) {
+                    do {
+                        return Result<Rendered, any Error>.success(try await run(parameters))
+                    } catch {
+                        return .failure(error)
+                    }
+                }
             }
         }
         switch outcome {
         case .success(let rendered)?:
-            return ToolOutput(text: rendered.text, objects: rendered.objects, count: rendered.count)
+            return ToolOutput(
+                text: ToolStandard.withNotices(trail.notices, rendered.text), objects: rendered.objects,
+                count: rendered.count)
         case .failure(let error)?:
             let failed = error as? Failed
-            return failure(failed?.error ?? error, tool: parameters.name, since: started, objects: failed?.objects ?? [])
+            return failure(
+                failed?.error ?? error, tool: parameters.name, since: started, objects: failed?.objects ?? [],
+                notices: trail.notices)
         case nil:
             return failure(
                 ToolError.timedOut(
                     seconds: Int(timeout.components.seconds),
                     advice: Self.timeoutAdvice(for: parameters.name)),
-                tool: parameters.name, since: started, objects: [])
+                tool: parameters.name, since: started, objects: [], notices: trail.notices)
         }
     }
 
     private func failure(
-        _ error: any Error, tool: String, since started: ContinuousClock.Instant, objects: [TouchedObject]
+        _ error: any Error, tool: String, since started: ContinuousClock.Instant, objects: [TouchedObject],
+        notices: [String]
     ) -> ToolOutput {
         Diagnostics.toolFailed(tool, error: error, since: started)
         let reported = error as? ToolError ?? ToolError.storeFailure(error.localizedDescription)
-        return ToolOutput(failure: Diagnostics.kind(of: reported), text: reported.message, objects: objects)
+        return ToolOutput(
+            failure: Diagnostics.kind(of: reported), text: ToolStandard.withNotices(notices, reported.message),
+            objects: objects)
     }
 
     private func run(_ parameters: ToolCall) async throws -> Rendered {
@@ -89,7 +101,7 @@ public struct SpotlightTools: ToolHandler {
         Rendered(text: format.status(binaryPath: Self.binaryPath), objects: [])
     }
 
-    private func absolute(_ raw: String, argument: String) throws -> String {
+    private func absolute(_ raw: String, argument: String, followingLast: Bool) throws -> String {
         let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { throw ToolError.badArgument(name: argument, reason: "it is empty") }
         let expanded = UserHome.expandingTilde(in: trimmed)
@@ -98,7 +110,18 @@ public struct SpotlightTools: ToolHandler {
                 name: argument,
                 reason: "'\(ToolStandard.echo(trimmed))' is not absolute. Give a full path, or one starting with ~")
         }
-        return store.canonicalise(expanded)
+        return store.canonicalise(try followingAliases(expanded, includingLast: followingLast))
+    }
+
+    private func followingAliases(_ path: String, includingLast: Bool) throws -> String {
+        let standardised = URL(fileURLWithPath: path).standardizedFileURL.path
+        do {
+            let followed = try FinderAlias.following(
+                standardised, includingLast: includingLast, isReadable: folders.holdsReadable)
+            return followed == standardised ? path : followed
+        } catch let problem as FinderAlias.Problem {
+            throw ToolError.aliasNotFollowed(problem)
+        }
     }
 
     private func requireReachable(_ path: String) throws {
@@ -120,7 +143,7 @@ public struct SpotlightTools: ToolHandler {
         if !named.isEmpty {
             var paths: [String] = []
             for entry in named {
-                let path = try absolute(entry, argument: "searchScopes")
+                let path = try absolute(entry, argument: "searchScopes", followingLast: true)
                 if !paths.contains(path) { paths.append(path) }
             }
             for path in paths { try requireReachable(path) }
@@ -230,7 +253,8 @@ public struct SpotlightTools: ToolHandler {
     }
 
     private func getItem(_ arguments: Arguments) throws -> Rendered {
-        let path = try absolute(try arguments.requiredString("path"), argument: "path")
+        let path = try absolute(
+            try arguments.requiredString("path"), argument: "path", followingLast: false)
         let object = TouchedObject(name: FilePathName.of(path), identifier: path)
         do {
             try requireReachable(path)
@@ -271,4 +295,10 @@ public struct SpotlightTools: ToolHandler {
 
 enum FilePathName {
     static func of(_ path: String) -> String { URL(fileURLWithPath: path).lastPathComponent }
+}
+
+extension ChosenFolders {
+    func holdsReadable(_ path: String) -> Bool {
+        contains(URL(fileURLWithPath: path).resolvingSymlinksInPath().path) && FinderAlias.processCanRead(path)
+    }
 }

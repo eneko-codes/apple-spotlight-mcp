@@ -14,6 +14,7 @@ Tests run against `FakeStore`, with invented files and paths under `/Users/user`
 
 - The folders are the person's choice: `ChosenFolders` opens the panel, keeps the bookmarks and reopens them, and no code or entitlement names one. `SpotlightTools` reads `folders.paths` on each call, because a folder can be chosen while the server runs.
 - `requireReachable` refuses a path outside the chosen folders even where the sandbox leaves it open, as it does for system folders, and `SystemSpotlightStore.probe` opens the path with `open(2)` so that the error number says which refusal it was (`EPERM` is macOS, `EACCES` the file's own mode).
+- A Finder alias is a file to Spotlight, so `FinderAlias` follows the aliases of `searchScopes` and of the folders of `path` before they are canonicalised, and names the original of each matched or read item that is an alias (`aliasOf`, `aliasProblem`).
 - A query searches every chosen folder unless `searchScopes` names some. It probes each, drops a chosen folder that is not open and names it in a notice, and refuses a named entry that is not open. With no folder chosen it throws `noFolderChosen`. Spotlight itself returns nothing and no error for a folder it may not read, so an empty result would hide all of this.
 - `SpotlightRunner` reads only the rows of one page; `resultCount` is the total. Value lists and groups are gathered whole and paged by `ToolStandard.page`; groups are flattened depth first, each level ordered by `resultCount` then value.
 - Only the `sortDescriptors` the caller gave reach `NSMetadataQuery`. No path key is appended as a tiebreak: Spotlight does not sort by `kMDItemPath`.
@@ -28,4 +29,4 @@ Tests run against `FakeStore`, with invented files and paths under `/Users/user`
 
 ## Diagnostics
 
-Logs go to stderr through `Diagnostics`: a fixed event, the tool name, the error's kind and a duration, never an argument, a result or an error's text. stdout is the JSON-RPC stream: never `print`.
+Logs go to stderr through `Diagnostics`; stdout is the JSON-RPC stream: never `print`.

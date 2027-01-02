@@ -14,9 +14,13 @@ public enum ToolError: Error, Equatable {
     case unknownAttribute(argument: String, name: String)
     case noMetadata(path: String)
     case storeFailure(String)
+    case aliasNotFollowed(FinderAlias.Problem)
 
     public var message: String {
         switch self {
+        case .aliasNotFollowed(let problem):
+            return FinderAlias.explanation(of: problem, chooser: "spotlight" + ChosenFolders.toolSuffix)
+
         case .notFound(let path):
             return "Nothing exists at '\(ToolStandard.echo(path))'."
 
