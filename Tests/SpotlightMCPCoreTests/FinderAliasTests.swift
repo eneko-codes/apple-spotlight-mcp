@@ -40,6 +40,23 @@ struct FinderAliasTests {
         #expect(trail.notices.count == 2)
     }
 
+    @Test func countsTheAliasesThatDoNotFitInTheNotices() throws {
+        defer { try? FileManager.default.removeItem(at: root) }
+        let trail = FinderAlias.Trail()
+        let names = (1...100).map { "note alias \($0)" }
+        try FinderAlias.$trail.withValue(trail) {
+            for name in names {
+                try alias(name, of: "originals/folder/note.txt")
+                _ = try FinderAlias.following(url(name).path)
+            }
+        }
+        let notices = trail.notices
+        let listed = notices.dropLast()
+        #expect(listed.reduce(0) { $0 + $1.utf16.count } <= FinderAlias.Trail.longestNotices)
+        #expect(!listed.isEmpty && listed.count < names.count)
+        #expect(notices.last == "Finder aliases followed without being listed here: \(names.count - listed.count).")
+    }
+
     @Test func leavesTheLastAliasWhenAskedTo() throws {
         defer { try? FileManager.default.removeItem(at: root) }
         for suffix in ["", "/", "/."] {

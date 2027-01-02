@@ -16,7 +16,7 @@ public enum FinderAlias {
         public var errorDescription: String? {
             switch self {
             case .originalNotFound(let alias):
-                "'\(alias)' is a Finder alias whose original cannot be found: it was deleted or replaced, or its volume is not mounted. The alias itself is there. Nothing was done."
+                "'\(alias)' is a Finder alias whose original cannot be found: it was deleted or replaced, its volume is not mounted, or its folder is closed to this server. The alias itself is there. Nothing was done."
             case .originalNotReadable(let alias):
                 "'\(alias)' is a Finder alias whose original this server cannot read, so it was not followed. Nothing was done."
             }
@@ -30,11 +30,22 @@ public enum FinderAlias {
     }
 
     public final class Trail: Sendable {
+        public static let longestNotices = 4_000
+
         private let followed = OSAllocatedUnfairLock<[String]>(initialState: [])
 
         public init() {}
 
-        public var notices: [String] { followed.withLock { $0 } }
+        public var notices: [String] {
+            let all = followed.withLock { $0 }
+            var room = Self.longestNotices
+            let shown = all.prefix { notice in
+                room -= notice.utf16.count
+                return room >= 0
+            }
+            guard shown.count < all.count else { return all }
+            return shown + ["Finder aliases followed without being listed here: \(all.count - shown.count)."]
+        }
 
         fileprivate func add(alias: String, original: String) {
             let notice = "'\(alias)' is a Finder alias of '\(original)'; the alias was followed."

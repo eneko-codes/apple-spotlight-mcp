@@ -110,13 +110,14 @@ public struct SpotlightTools: ToolHandler {
                 name: argument,
                 reason: "'\(ToolStandard.echo(trimmed))' is not absolute. Give a full path, or one starting with ~")
         }
-        return store.canonicalise(try Self.followingAliases(expanded, includingLast: followingLast))
+        return store.canonicalise(try followingAliases(expanded, includingLast: followingLast))
     }
 
-    private static func followingAliases(_ path: String, includingLast: Bool) throws -> String {
+    private func followingAliases(_ path: String, includingLast: Bool) throws -> String {
         let standardised = URL(fileURLWithPath: path).standardizedFileURL.path
         do {
-            let followed = try FinderAlias.following(standardised, includingLast: includingLast)
+            let followed = try FinderAlias.following(
+                standardised, includingLast: includingLast, isReadable: folders.holdsReadable)
             return followed == standardised ? path : followed
         } catch let problem as FinderAlias.Problem {
             throw ToolError.aliasNotFollowed(problem)
@@ -294,4 +295,10 @@ public struct SpotlightTools: ToolHandler {
 
 enum FilePathName {
     static func of(_ path: String) -> String { URL(fileURLWithPath: path).lastPathComponent }
+}
+
+extension ChosenFolders {
+    func holdsReadable(_ path: String) -> Bool {
+        contains(URL(fileURLWithPath: path).resolvingSymlinksInPath().path) && FinderAlias.processCanRead(path)
+    }
 }

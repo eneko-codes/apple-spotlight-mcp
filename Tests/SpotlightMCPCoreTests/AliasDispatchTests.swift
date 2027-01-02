@@ -65,6 +65,19 @@ struct AliasDispatchTests {
         #expect(!store.anythingAsked)
     }
 
+    @Test("A readable original outside the chosen folders is never named, as a scope or in a row")
+    func outsideTheChosenFolders() async throws {
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let outward = folder.appending(path: "outward")
+        try Self.makeAlias(outward, of: URL(filePath: "/System/Library"))
+        let scoped = await query(outward, store: store())
+        #expect(scoped.isError && scoped.text.contains("spotlight_choose_folder"))
+        #expect(!scoped.text.contains("/System/Library"))
+        let listed = await query(folder, store: store(rows: [outward.path]))
+        #expect(listed.text.contains("aliasProblem = originalNotReadable"))
+        #expect(!listed.text.contains("/System/Library"))
+    }
+
     @Test("A matched alias names its original, and no other row gains a line")
     func rows() async {
         defer { try? FileManager.default.removeItem(at: folder) }
